@@ -3,7 +3,8 @@ import { MessageService } from '@/lib/message-service';
 import { createSupabaseAuthClient, createSupabaseForApiRoute } from '@/lib/supabase';
 import { fetchUserTemplates, getUserTemplateConfig } from '@/lib/templates-server';
 
-const IMAGE_MARKER = /^\[Image\]\s*/;
+// "[Image] " (campaign sends) or "[Image:<template>] " (template sent from the chat).
+const IMAGE_MARKER = /^\[Image(?::([a-z0-9_]+))?\]\s*/;
 
 // The chat view polls this route, so cache each user's template-name -> header
 // image URL map for a while instead of asking Meta on every poll.
@@ -50,25 +51,25 @@ export async function GET(
     // Image-header campaign messages are stored as "[Image] <text>". Attach the
     // template's header image so the chat can show it. The image itself lives
     // only in Meta; a failure here just leaves the text as it is.
-    const imageMessages = messages.filter((m) => IMAGE_MARKER.test(m.message_text || '') && m.campaign_id != null);
+    const imageMessages = messages.filter((m) => {
+      const marker = IMAGE_MARKER.exec(m.message_text || '');
+      return marker && (marker[1] || m.campaign_id != null);
+    });
     if (imageMessages.length > 0) {
       try {
-        const campaignIds = [...new Set(imageMessages.map((m) => m.campaign_id))];
-        const { data: campaigns } = await supabase
-          .from('wa_campaigns')
-          .select('id, template_name')
-          .in('id', campaignIds);
+        const campaignIds = [...new Set(imageMessages.filter((m) => m.campaign_id != null).map((m) => m.campaign_id))];
+        const { data: campaigns } = campaignIds.length
+          ? await supabase.from('wa_campaigns').select('id, template_name').in('id', campaignIds)
+          : { data: [] };
         const templateByCampaign = new Map<string, string>(
           (campaigns || []).map((c: { id: number | string; template_name: string }) => [String(c.id), c.template_name])
         );
         const images = await getHeaderImages(request);
         for (const m of imageMessages) {
-          const templateName = templateByCampaign.get(String(m.campaign_id));
+          const templateName = IMAGE_MARKER.exec(m.message_text)?.[1] || templateByCampaign.get(String(m.campaign_id));
           const url = templateName ? images.get(templateName) : undefined;
-          if (url) {
-            m.header_image_url = url;
-            m.message_text = m.message_text.replace(IMAGE_MARKER, '');
-          }
+          m.message_text = m.message_text.replace(IMAGE_MARKER, url ? '' : '[Image] ');
+          if (url) m.header_image_url = url;
         }
       } catch (imageError) {
         console.warn('Could not attach template header images:', imageError);

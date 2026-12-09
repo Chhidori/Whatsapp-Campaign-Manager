@@ -2,8 +2,10 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { ContactWithHistory, MessageHistory, CustomSettings } from '@/types/campaign';
-import { SquareCheckBig, Loader2, ArrowLeft } from 'lucide-react';
+import { SquareCheckBig, Loader2, ArrowLeft, FileText, Clock } from 'lucide-react';
 import LeadStatusRibbon from './LeadStatusRibbon';
+import SendTemplateDialog from './SendTemplateDialog';
+import { SERVICE_WINDOW_MS } from '@/lib/template-message';
 
 interface MessageViewProps {
   contact: ContactWithHistory;
@@ -73,6 +75,15 @@ const groupMessagesByDate = (messages: MessageHistory[]) => {
   }));
 };
 
+const parseUtc = (date: string) => new Date(date + (date.includes('Z') ? '' : 'Z'));
+
+const formatDuration = (ms: number) => {
+  const minutes = Math.max(1, Math.floor(ms / 60000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+};
+
 const getStatusIcon = (status: string) => {
   switch (status.toLowerCase()) {
     case 'sent':
@@ -133,6 +144,8 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
   const [sending, setSending] = useState(false);
   const [markingAsRead, setMarkingAsRead] = useState(false);
   const [localUnreadCount, setLocalUnreadCount] = useState(unreadCount);
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const currentContactRef = useRef(contact);
@@ -141,6 +154,23 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
   useEffect(() => {
     currentContactRef.current = contact;
   }, [contact]);
+
+  // Re-check the 24-hour window every minute.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // WhatsApp customer service window: free-form messages are allowed only within
+  // 24 hours of the customer's last message. Otherwise an approved template must
+  // be sent, and the window opens again when the customer replies.
+  const lastIncoming = [...messages].reverse().find((m) => m.message_type === 'Incoming');
+  const windowClosesAt = lastIncoming ? parseUtc(lastIncoming.created_date).getTime() + SERVICE_WINDOW_MS : 0;
+  const windowOpen = windowClosesAt > now;
+  const lastMessage = messages[messages.length - 1];
+  const awaitingReply = !windowOpen && lastMessage?.message_type === 'Outgoing' && lastMessage.status !== 'failed' &&
+    (!lastIncoming || parseUtc(lastMessage.created_date) > parseUtc(lastIncoming.created_date)) &&
+    now - parseUtc(lastMessage.created_date).getTime() < SERVICE_WINDOW_MS;
 
   // Message direction detection using message_type field
   const getMessageDirection = (message: MessageHistory) => {
@@ -257,9 +287,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
     };
   }, [contact?.lead_id, messages, onMessageSent, onSilentRefresh, sending, contact.name]);
 
-  const handleSendMessage = async () => {
-    if (!messageText.trim() || sending) return;
-
+  const getPhoneNumber = () => {
     // Get phone number from messages - for outgoing messages, use to_number, for incoming use from_number
     let phoneNumber = '';
     if (messages.length > 0) {
@@ -273,27 +301,46 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
         phoneNumber = outgoingMessage?.to_number || '';
       }
     }
-    
+    return phoneNumber;
+  };
+
+  const postMessage = (extra: Record<string, unknown>) => {
     // Get campaign_id from the most recent message if available
     const campaignId = messages.length > 0 ? messages[messages.length - 1].campaign_id : undefined;
+    return fetch('/api/messages/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lead_id: contact.lead_id,
+        phone_number: getPhoneNumber(),
+        name: contact.name,
+        campaign_id: campaignId,
+        ...extra,
+      }),
+    }).then((res) => res.json());
+  };
+
+  const handleSendTemplate = async (templateName: string, values: Record<string, string>) => {
+    setSending(true);
+    try {
+      const result = await postMessage({ template: { name: templateName, values } });
+      if (!result.success) return result.error || 'Could not send the template';
+      onMessageSent?.();
+      setTimeout(scrollToBottom, 300);
+      return null;
+    } catch {
+      return 'Could not send the template. Please try again.';
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSendMessage = async () => {
+    if (!messageText.trim() || sending || !windowOpen) return;
 
     setSending(true);
     try {
-      const response = await fetch('/api/messages/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          lead_id: contact.lead_id,
-          message_content: messageText.trim(),
-          phone_number: phoneNumber,
-          name: contact.name,
-          campaign_id: campaignId,
-        }),
-      });
-
-      const result = await response.json();
+      const result = await postMessage({ message_content: messageText.trim() });
 
       if (result.success) {
         setMessageText(''); // Clear input
@@ -564,7 +611,44 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
 
       {/* Message Input - Fixed at bottom */}
       <div className="flex-shrink-0 p-3 sm:p-4 border-t border-gray-200 bg-white">
+        {!windowOpen ? (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex-1 flex items-start gap-2 text-sm">
+              <Clock className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
+              <p className="text-gray-700">
+                {awaitingReply ? (
+                  <>Template sent. <b>Waiting for {contact.name || 'the customer'} to reply</b> — chat opens once they reply.</>
+                ) : (
+                  <>
+                    <b>24-hour window closed.</b> WhatsApp allows only an approved template until{' '}
+                    {contact.name || 'the customer'} replies.
+                  </>
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowTemplateDialog(true)}
+              disabled={sending}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium shrink-0"
+            >
+              <FileText className="h-4 w-4" />
+              {awaitingReply ? 'Send another template' : 'Send template'}
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={() => setShowTemplateDialog(true)}
+            disabled={sending}
+            title="Send a template"
+            aria-label="Send a template"
+            className="p-3 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50 shrink-0"
+          >
+            <FileText className="h-5 w-5" />
+          </button>
           <input
             type="text"
             placeholder="Type a message..."
@@ -583,10 +667,24 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
             {sending ? 'Sending...' : 'Send'}
           </button>
         </div>
-        <p className="hidden sm:block text-xs text-gray-500 mt-2">
-          {sending ? 'Sending message...' : 'Press Enter to send or click Send button'}
+        <p className="text-xs text-gray-500 mt-2">
+          {sending
+            ? 'Sending message...'
+            : `Chat window open for ${formatDuration(windowClosesAt - now)} more`}
+          <span className="hidden sm:inline">{sending ? '' : ' · Press Enter to send'}</span>
         </p>
+        </>
+        )}
       </div>
+
+      {showTemplateDialog && (
+        <SendTemplateDialog
+          contactName={contact.name}
+          windowOpen={windowOpen}
+          onClose={() => setShowTemplateDialog(false)}
+          onSend={handleSendTemplate}
+        />
+      )}
     </div>
   );
 }
