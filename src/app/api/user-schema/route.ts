@@ -1,51 +1,42 @@
-import { NextResponse } from 'next/server';
-import { createBrowserClient } from '@supabase/ssr';
+import { NextRequest, NextResponse } from 'next/server';
+import { createSupabaseAuthClient } from '@/lib/supabase';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing required Supabase environment variables: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY');
-}
-
-// Create a client specifically for public schema operations
-const publicSupabase = createBrowserClient(supabaseUrl, supabaseAnonKey, {
-  db: {
-    schema: 'public'
-  }
-});
-
-export async function GET(request: Request) {
+// Returns the logged-in user's schema from public.user_schema.
+// Uses the user's session: RLS on public.user_schema only lets a user read
+// their own row. The old `?userId=` query param is accepted but ignored, so
+// one user can no longer look up another user's schema.
+export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const supabase = createSupabaseAuthClient(request);
 
-    if (!userId) {
-      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({
+        error: `User not authenticated (${authError?.message || 'no session cookie'}). Please log out and log in again.`
+      }, { status: 401 });
     }
 
-    // Query the user_schema table in public schema using auth_user_id
-    const { data, error } = await publicSupabase
+    const { data, error } = await supabase
       .from('user_schema')
       .select('schema_name')
-      .eq('auth_user_id', userId)
+      .eq('auth_user_id', user.id)
       .single();
 
-    if (error) {
+    if (error || !data) {
       console.error('Error fetching user schema:', error);
-      return NextResponse.json({ 
+      return NextResponse.json({
         error: 'Schema not found for user',
-        details: error.message
+        details: error?.message
       }, { status: 404 });
     }
 
-    return NextResponse.json({ 
-      userId,
-      schema_name: data.schema_name 
+    return NextResponse.json({
+      userId: user.id,
+      schema_name: data.schema_name
     });
   } catch (error) {
     console.error('Error in user-schema API:', error);
-    return NextResponse.json({ 
+    return NextResponse.json({
       error: 'Failed to fetch user schema',
       details: error instanceof Error ? error.message : 'Unknown error'
     }, { status: 500 });

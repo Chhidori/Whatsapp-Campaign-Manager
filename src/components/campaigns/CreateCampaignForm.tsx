@@ -93,9 +93,10 @@ export default function CreateCampaignForm() {
       }
       
       try {
-        const webhookUrl = process.env.NEXT_PUBLIC_WEBHOOK_URL || 'https://n8n.funbook.org.in/webhook/templates';
+        // Server route: returns only this account's templates (see /api/templates)
+        const templatesUrl = '/api/templates';
         
-        const response = await fetch(webhookUrl, {
+        const response = await fetch(templatesUrl, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -596,15 +597,15 @@ export default function CreateCampaignForm() {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-4xl">
+    <div className="container mx-auto py-6 sm:py-8 px-4 max-w-4xl">
       {/* Header */}
-      <div className="flex items-center gap-4 mb-8">
+      <div className="flex items-start sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
         <Button variant="outline" size="sm" onClick={goBack} className="gap-2">
           <ArrowLeft className="h-4 w-4" />
           Back
         </Button>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             {step === 'details' && 'Campaign Details'}
             {step === 'automation' && 'Automation Settings'}
             {step === 'contacts' && 'Import Contacts'}
@@ -618,51 +619,51 @@ export default function CreateCampaignForm() {
       </div>
 
       {/* Progress Steps */}
-      <div className="flex items-center justify-center mb-8">
-        <div className="flex items-center space-x-2">
+      <div className="flex items-center justify-center mb-6 sm:mb-8 overflow-x-auto">
+        <div className="flex items-center gap-1 sm:gap-2">
           <div className={`flex items-center gap-2 ${step === 'details' ? 'text-primary' : 'text-muted-foreground'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
               step === 'details' ? 'bg-primary text-primary-foreground' : 'bg-muted'
             }`}>
               1
             </div>
-            <span>Details</span>
+            <span className="hidden sm:inline">Details</span>
           </div>
-          <div className="w-8 h-px bg-border" />
+          <div className="w-3 sm:w-8 h-px bg-border shrink-0" />
           <div className={`flex items-center gap-2 ${step === 'automation' ? 'text-primary' : 'text-muted-foreground'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
               step === 'automation' ? 'bg-primary text-primary-foreground' : 'bg-muted'
             }`}>
               2
             </div>
-            <span>Automation</span>
+            <span className="hidden sm:inline">Automation</span>
           </div>
-          <div className="w-8 h-px bg-border" />
+          <div className="w-3 sm:w-8 h-px bg-border shrink-0" />
           <div className={`flex items-center gap-2 ${step === 'contacts' ? 'text-primary' : 'text-muted-foreground'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
               step === 'contacts' ? 'bg-primary text-primary-foreground' : 'bg-muted'
             }`}>
               3
             </div>
-            <span>Contacts</span>
+            <span className="hidden sm:inline">Contacts</span>
           </div>
-          <div className="w-8 h-px bg-border" />
+          <div className="w-3 sm:w-8 h-px bg-border shrink-0" />
           <div className={`flex items-center gap-2 ${step === 'mapping' ? 'text-primary' : 'text-muted-foreground'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
               step === 'mapping' ? 'bg-primary text-primary-foreground' : 'bg-muted'
             }`}>
               4
             </div>
-            <span>Mapping</span>
+            <span className="hidden sm:inline">Mapping</span>
           </div>
-          <div className="w-8 h-px bg-border" />
+          <div className="w-3 sm:w-8 h-px bg-border shrink-0" />
           <div className={`flex items-center gap-2 ${step === 'review' ? 'text-primary' : 'text-muted-foreground'}`}>
             <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
               step === 'review' ? 'bg-primary text-primary-foreground' : 'bg-muted'
             }`}>
               5
             </div>
-            <span>Review</span>
+            <span className="hidden sm:inline">Review</span>
           </div>
         </div>
       </div>
@@ -691,7 +692,7 @@ export default function CreateCampaignForm() {
       )}
 
       {/* Step Content */}
-      <div className="bg-card border rounded-lg p-6">
+      <div className="bg-card border rounded-lg p-4 sm:p-6">
         {step === 'details' && (
           <div className="space-y-6">
             <div className="flex items-center gap-2 mb-4">

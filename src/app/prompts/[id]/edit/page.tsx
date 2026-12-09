@@ -82,8 +82,8 @@ export default function EditPromptPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto py-8 px-4">
-        <div className="flex items-center gap-4 mb-8">
+      <div className="container mx-auto py-6 sm:py-8 px-4">
+        <div className="flex items-start sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
           <Button
             variant="ghost"
             size="sm"
@@ -107,8 +107,8 @@ export default function EditPromptPage() {
 
   if (error || !prompt) {
     return (
-      <div className="container mx-auto py-8 px-4">
-        <div className="flex items-center gap-4 mb-8">
+      <div className="container mx-auto py-6 sm:py-8 px-4">
+        <div className="flex items-start sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
           <Button
             variant="ghost"
             size="sm"
@@ -134,9 +134,9 @@ export default function EditPromptPage() {
   }
 
   return (
-    <div className="container mx-auto py-8 px-4">
+    <div className="container mx-auto py-6 sm:py-8 px-4">
       {/* Header */}
-      <div className="flex items-center gap-4 mb-8">
+      <div className="flex items-start sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
         <Button
           variant="ghost"
           size="sm"
@@ -147,7 +147,7 @@ export default function EditPromptPage() {
           Back to Prompts
         </Button>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Edit Prompt</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Edit Prompt</h1>
           <p className="text-muted-foreground mt-2">
             Update your GPT prompt settings
           </p>

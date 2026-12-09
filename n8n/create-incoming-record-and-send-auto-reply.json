@@ -1,0 +1,803 @@
+{
+  "name": "Create Incoming Record and Send Auto reply",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1568,
+        112
+      ],
+      "id": "9fd3d89a-a6ae-4c00-823c-baf10d2bfda8",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn the WhatsApp webhook payload into one clean incoming message.\nconst m = $json.messages?.[0];\nif (!m) return [];\nconst meta = $json.metadata || {};\nconst strip = (s) => String(s || '').replace(/^\\+/, '');\n\nlet text = '';\nlet kind = m.type;\nif (m.type === 'text') text = m.text?.body || '';\nelse if (m.type === 'button') { text = m.button?.text || ''; kind = 'button'; }\nelse if (m.type === 'interactive') { text = m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || ''; kind = 'button'; }\nelse if (m.type === 'reaction') text = ('Reacted ' + (m.reaction?.emoji || '')).trim();\nelse text = '[' + m.type + ']';\n\nreturn [{ json: {\n  customer_number: strip(m.from),\n  business_number: strip(meta.display_phone_number),\n  wa_id: m.id,\n  message_text: text,\n  kind,\n  customer_name: $json.contacts?.[0]?.profile?.name || ''\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1344,
+        112
+      ],
+      "id": "1b6f0a10-0000-4000-8000-000000000001",
+      "name": "Normalize Message",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/user_senders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "auth_user_id,sender_number,sender_number_id"
+            },
+            {
+              "name": "sender_number",
+              "value": "=eq.{{ $json.business_number }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1120,
+        112
+      ],
+      "id": "0b29380e-6791-4f77-9456-42df7e1d2560",
+      "name": "Get Sender",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/user_schema",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "auth_user_id,schema_name"
+            },
+            {
+              "name": "auth_user_id",
+              "value": "=eq.{{ $json.auth_user_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -896,
+        112
+      ],
+      "id": "a7c68bce-7a53-4298-96d7-fca5caed6a21",
+      "name": "Get Schema",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "lead_id,campaign_id"
+            },
+            {
+              "name": "to_number",
+              "value": "=eq.{{ $('Normalize Message').first().json.customer_number }}"
+            },
+            {
+              "name": "from_number",
+              "value": "=eq.{{ $('Normalize Message').first().json.business_number }}"
+            },
+            {
+              "name": "message_type",
+              "value": "eq.Outgoing"
+            },
+            {
+              "name": "order",
+              "value": "created_date.desc"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $json.schema_name }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -672,
+        112
+      ],
+      "id": "d2308327-6e45-41ec-9620-f089a3e1c131",
+      "name": "Get LeadId and CampaignId",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            },
+            {
+              "name": "Content-Profile",
+              "value": "={{ $('Get Schema').first().json.schema_name }}"
+            },
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $('Get Schema').first().json.schema_name }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from_number: $('Normalize Message').first().json.customer_number, to_number: $('Normalize Message').first().json.business_number, lead_id: $json.lead_id, is_read: false, wa_id: $('Normalize Message').first().json.wa_id, message_text: $('Normalize Message').first().json.message_text, message_type: 'Incoming', status: 'received', campaign_id: $json.campaign_id ?? null }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -448,
+        112
+      ],
+      "id": "8114f6c5-3b3f-4093-bf9a-1975af996167",
+      "name": "Create Incoming Record",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3f7e7c09-2dd0-45a2-a8cb-0f920abfe101",
+              "leftValue": "={{ ['text', 'button'].includes($('Normalize Message').first().json.kind) && $('Get LeadId and CampaignId').first().json.campaign_id != null }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -224,
+        112
+      ],
+      "id": "a5e1cc55-b6c7-43ac-8ca4-6efd29c40354",
+      "name": "Can Auto Reply?"
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_campaigns",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,auto_reply,prompt_id"
+            },
+            {
+              "name": "id",
+              "value": "=eq.{{ $('Get LeadId and CampaignId').first().json.campaign_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $('Get Schema').first().json.schema_name }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a5596179-6013-4df1-849d-5087f60a59c2",
+      "name": "Get Campaign",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "076a1d15-60c5-4c9e-84fe-d851f3da5a31",
+              "leftValue": "={{ $json.auto_reply === true && $json.prompt_id != null }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ed091e25-e5a4-4bae-a71a-ba916749fda4",
+      "name": "Auto Reply On?"
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_prompts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "gpt_model,prompt_message"
+            },
+            {
+              "name": "id",
+              "value": "=eq.{{ $json.prompt_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $('Get Schema').first().json.schema_name }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "89212f44-843d-4c28-b00d-9d9eab76b648",
+      "name": "Get Prompt",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "message_type,message_text,created_date"
+            },
+            {
+              "name": "lead_id",
+              "value": "=eq.{{ $('Get LeadId and CampaignId').first().json.lead_id }}"
+            },
+            {
+              "name": "order",
+              "value": "created_date.desc"
+            },
+            {
+              "name": "limit",
+              "value": "20"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $('Get Schema').first().json.schema_name }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "d5105db3-0585-4f15-b1dc-aae8762b5530",
+      "name": "Get Conversation",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the OpenAI chat messages: system prompt + last 20 messages, oldest first.\nconst prompt = $('Get Prompt').first().json || {};\nconst rows = $input.all().map(i => i.json).filter(r => r && r.message_type).reverse();\nconst messages = [{ role: 'system', content: String(prompt.prompt_message || '') }];\nfor (const r of rows) {\n  const role = String(r.message_type).toLowerCase() === 'incoming' ? 'user' : 'assistant';\n  const content = String(r.message_text || '').replace(/^\\[Image\\]\\s*/, '').trim();\n  if (content) messages.push({ role, content });\n}\nconst last = rows[rows.length - 1];\n// Reply only if the newest message is still this customer's message\nconst isLastIncoming = !!last && String(last.message_type).toLowerCase() === 'incoming';\nreturn [{ json: { model: prompt.gpt_model || 'gpt-4.1', messages, is_last_incoming: isLastIncoming } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "1b6f0a10-0000-4000-8000-000000000002",
+      "name": "Build AI Messages",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5ef2de18-08c5-4899-8e77-6ae0da8e92a8",
+              "leftValue": "={{ $json.is_last_incoming === true && $json.messages.length > 1 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "217e3cee-d533-4791-a219-34257a19ecdb",
+      "name": "Latest Is Customer?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.messages }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "6c3706f3-e5fc-4dc3-a088-91f8a695cc6a",
+      "name": "OpenAI Reply",
+      "credentials": {
+        "openAiApi": {
+          "id": "0DYohs6dI4zX9rl5",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c8a937fa-d6a9-4bfa-a541-4e12fa9fd74f",
+              "leftValue": "={{ !!($json.choices?.[0]?.message?.content || '').trim() }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "d89bfb95-6226-442e-9393-4203e5117a2d",
+      "name": "Has AI Reply?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n.funbook.org.in/webhook/single-message",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Phone: $('Normalize Message').first().json.customer_number, name: $('Normalize Message').first().json.customer_name, campaign_id: $('Get LeadId and CampaignId').first().json.campaign_id ?? null, lead_id: $('Get LeadId and CampaignId').first().json.lead_id, message_content: $json.choices[0].message.content, schema_name: $('Get Schema').first().json.schema_name, auth_user_id: $('Get Schema').first().json.auth_user_id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        0
+      ],
+      "id": "0211a9a1-76b0-4a67-97f8-8efac67d9a00",
+      "name": "Send AI Response",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WA Campaign App Secret"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalize Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Message": {
+      "main": [
+        [
+          {
+            "node": "Get Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender": {
+      "main": [
+        [
+          {
+            "node": "Get Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Schema": {
+      "main": [
+        [
+          {
+            "node": "Get LeadId and CampaignId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LeadId and CampaignId": {
+      "main": [
+        [
+          {
+            "node": "Create Incoming Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Incoming Record": {
+      "main": [
+        [
+          {
+            "node": "Can Auto Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Auto Reply?": {
+      "main": [
+        [
+          {
+            "node": "Get Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Campaign": {
+      "main": [
+        [
+          {
+            "node": "Auto Reply On?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto Reply On?": {
+      "main": [
+        [
+          {
+            "node": "Get Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Prompt": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Conversation": {
+      "main": [
+        [
+          {
+            "node": "Build AI Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Messages": {
+      "main": [
+        [
+          {
+            "node": "Latest Is Customer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest Is Customer?": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Reply": {
+      "main": [
+        [
+          {
+            "node": "Has AI Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has AI Reply?": {
+      "main": [
+        [
+          {
+            "node": "Send AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "9c43ee7fdf59ba59464fc76fca269d6cd39c610c8cbb6ebdec969422c1da39af"
+  },
+  "id": "ZptckaLuFZCon2vw",
+  "tags": []
+}

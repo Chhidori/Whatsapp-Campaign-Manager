@@ -180,9 +180,9 @@ export default function MessagesPage() {
   };
 
   return (
-    <div className="flex h-screen bg-gray-100">
-      {/* Left Sidebar - Contact List */}
-      <div className="w-1/3 bg-white border-r border-gray-200 flex flex-col">
+    <div className="flex app-screen bg-gray-100 overflow-hidden">
+      {/* Left Sidebar - Contact List (full width on phones until a contact is opened) */}
+      <div className={`${selectedContact ? 'hidden md:flex' : 'flex'} w-full md:w-1/3 md:min-w-[280px] bg-white border-r border-gray-200 flex-col min-h-0`}>
         <div className="p-4 border-b border-gray-200">
           <h1 className="text-xl font-semibold text-gray-900">Messages</h1>
           {totalCount > 0 && (
@@ -202,10 +202,14 @@ export default function MessagesPage() {
         />
       </div>
 
-      {/* Right Side - Message View */}
-      <div className="flex-1 flex flex-col">
+      {/* Right Side - Message View (full screen on phones) */}
+      <div className={`${selectedContact ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 min-h-0`}>
         {selectedContact ? (
           <MessageView
+            onBack={() => {
+              setSelectedContact(null);
+              setMessages([]);
+            }}
             contact={selectedContact}
             messages={messages}
             loading={messagesLoading}

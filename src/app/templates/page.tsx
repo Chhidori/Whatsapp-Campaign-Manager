@@ -8,7 +8,8 @@ import {
   MessageSquare, 
   Filter,
   ExternalLink,
-  AlertCircle 
+  Plus,
+  AlertCircle
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -47,6 +48,7 @@ import {
 interface ApiTemplateResponse {
   id: string;
   name: string;
+  display_name?: string;
   language: string;
   status: string;
   category: string;
@@ -92,9 +94,10 @@ export default function TemplatesPage() {
     setError(null);
     
     try {
-      const webhookUrl = process.env.NEXT_PUBLIC_WEBHOOK_URL || 'https://n8n.funbook.org.in/webhook/templates';
+      // Server route: returns only this account's templates (see /api/templates)
+      const templatesUrl = '/api/templates';
       
-      const response = await fetch(webhookUrl, {
+      const response = await fetch(templatesUrl, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -114,6 +117,7 @@ export default function TemplatesPage() {
       const fetchedTemplates: WhatsAppTemplate[] = templatesData.map((item: ApiTemplateResponse) => ({
         id: item.id,
         name: item.name,
+        display_name: item.display_name,
         language: item.language || 'en_US',
         status: item.status as 'APPROVED' | 'PENDING' | 'REJECTED',
         category: item.category as 'UTILITY' | 'MARKETING' | 'AUTHENTICATION',
@@ -143,7 +147,7 @@ export default function TemplatesPage() {
   // Filter and search templates
   const filteredTemplates = useMemo(() => {
     return templates.filter(template => {
-      const matchesSearch = template.name.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = (template.display_name ?? template.name).toLowerCase().includes(searchTerm.toLowerCase());
       const matchesStatus = statusFilter === 'all' || template.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -166,23 +170,29 @@ export default function TemplatesPage() {
   };
 
   return (
-    <div className="container mx-auto py-8 px-4">
+    <div className="container mx-auto py-6 sm:py-8 px-4">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6 sm:mb-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">WhatsApp Templates</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">WhatsApp Templates</h1>
           <p className="text-muted-foreground mt-2">
             Manage your approved WhatsApp message templates
           </p>
         </div>
-        <Button 
-          onClick={refreshTemplates} 
-          disabled={refreshing}
-          className="gap-2"
-        >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh Templates
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="gap-2" onClick={() => router.push('/templates/new')}>
+            <Plus className="h-4 w-4" />
+            New Template
+          </Button>
+          <Button
+            onClick={refreshTemplates}
+            disabled={refreshing}
+            className="gap-2"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh Templates
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -196,7 +206,7 @@ export default function TemplatesPage() {
             className="pl-10"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Filter className="h-4 w-4 text-muted-foreground" />
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-40">
@@ -269,7 +279,7 @@ export default function TemplatesPage() {
                 return (
                   <TableRow key={template.id}>
                     <TableCell className="font-medium">
-                      {template.name}
+                      {template.display_name ?? template.name}
                     </TableCell>
                     
                     <TableCell>
@@ -304,7 +314,7 @@ export default function TemplatesPage() {
                         </DialogTrigger>
                         <DialogContent className="max-w-2xl">
                           <DialogHeader>
-                            <DialogTitle>{template.name.replace(/_/g, ' ')}</DialogTitle>
+                            <DialogTitle>{(template.display_name ?? template.name).replace(/_/g, ' ')}</DialogTitle>
                           </DialogHeader>
                           <div className="space-y-4">
                             {getTemplateHeaderText(template) && (

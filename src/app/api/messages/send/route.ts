@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserSchemaFromServerCookies } from '@/lib/server-user-schema';
+import { n8nHeaders } from '@/lib/templates-server';
 
 export async function POST(request: NextRequest) {
   try {
@@ -66,23 +67,35 @@ export async function POST(request: NextRequest) {
     try {
       const webhookResponse = await fetch(webhookUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: n8nHeaders(), // includes X-App-Secret for the n8n Header Auth
         body: JSON.stringify(webhookPayload)
       });
 
-      if (!webhookResponse.ok) {
-        const errorText = await webhookResponse.text();
-        console.error('Webhook failed:', errorText);
-        return NextResponse.json({
-          success: false,
-          error: 'Failed to send message',
-          details: errorText
-        }, { status: 500 });
+      // The n8n workflow answers with { success, error } JSON; pass its reason on
+      // (e.g. "More than 24 hours since the customer last replied ...").
+      const responseText = await webhookResponse.text();
+      let webhookResult: { success?: boolean; error?: string; message?: string } | null = null;
+      try {
+        webhookResult = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        webhookResult = null;
       }
 
-      const webhookResult = await webhookResponse.json();
+      if (!webhookResponse.ok || webhookResult?.success === false) {
+        console.error('Webhook failed:', webhookResponse.status, responseText);
+        const reason =
+          webhookResult?.error ||
+          webhookResult?.message ||
+          (webhookResponse.status === 403 ? 'Message service rejected the request (check N8N_WEBHOOK_SECRET).' : '') ||
+          (webhookResponse.status === 404 ? 'Message service is not active in n8n.' : '') ||
+          `Message service returned ${webhookResponse.status}`;
+        return NextResponse.json({
+          success: false,
+          error: reason,
+          details: responseText
+        }, { status: webhookResponse.ok ? 502 : webhookResponse.status >= 500 ? 502 : webhookResponse.status });
+      }
+
       console.log('Message webhook success:', webhookResult);
 
       return NextResponse.json({

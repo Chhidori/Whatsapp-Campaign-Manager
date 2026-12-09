@@ -18,6 +18,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import InstallAppButton from '@/components/pwa/InstallAppButton';
 
 interface SidebarProps {
   children: React.ReactNode;
@@ -69,6 +70,7 @@ function UserInfo({ collapsed }: { collapsed: boolean }) {
     return (
       <div className="p-4 border-t border-border">
         <div className="flex flex-col items-center gap-2">
+          <InstallAppButton compact />
           <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
             <User className="h-4 w-4 text-primary-foreground" />
           </div>
@@ -86,7 +88,10 @@ function UserInfo({ collapsed }: { collapsed: boolean }) {
   }
 
   return (
-    <div className="p-4 border-t border-border">
+    <div className="p-4 border-t border-border pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="mb-3">
+        <InstallAppButton />
+      </div>
       <div className="flex items-center gap-3 mb-3">
         <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
           <User className="h-4 w-4 text-primary-foreground" />
@@ -220,27 +225,58 @@ export default function Sidebar({ children }: SidebarProps) {
         "transition-all duration-300 ease-in-out",
         collapsed ? "lg:ml-16" : "lg:ml-64"
       )}>
-        {/* Mobile header */}
-        <div className="lg:hidden bg-white dark:bg-gray-900 border-b border-border p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="h-6 w-6 text-green-600" />
-              <h1 className="text-lg font-semibold">WhatsApp Scheduler</h1>
+        {/* Mobile header (sticky, respects the phone notch when installed as an app) */}
+        <header className="lg:hidden sticky top-0 z-30 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-b border-border pt-[env(safe-area-inset-top)]">
+          <div className="h-14 px-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 min-w-0">
+              <MessageSquare className="h-6 w-6 text-green-600 shrink-0" />
+              <h1 className="text-lg font-semibold truncate">
+                {navigation.find((item) =>
+                  item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
+                )?.name || 'WhatsApp Scheduler'}
+              </h1>
             </div>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </Button>
           </div>
-        </div>
+        </header>
 
-        {/* Page content */}
-        <main className="min-h-screen">
+        {/* Page content (extra bottom space on mobile for the tab bar) */}
+        <main className="min-h-[calc(100dvh-3.5rem)] lg:min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </main>
+
+        {/* Mobile bottom tab bar */}
+        <nav
+          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-gray-900/95 backdrop-blur border-t border-border pb-[env(safe-area-inset-bottom)]"
+          aria-label="Main"
+        >
+          <div className="grid grid-cols-4 h-16">
+            {navigation.map((item) => {
+              const isActive = item.href === '/' ? pathname === '/' || pathname.startsWith('/templates') : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.name}
+                  href={item.href}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-1 text-xs font-medium",
+                    isActive ? "text-green-700" : "text-muted-foreground"
+                  )}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <item.icon className={cn("h-5 w-5", isActive && "stroke-[2.5]")} />
+                  {item.name}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );

@@ -1,0 +1,858 @@
+{
+  "name": "Send Bulk Whatsapp Message",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "message",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8310f50d-decc-4409-ad6e-90e0af8f5675",
+      "name": "Webhook",
+      "webhookId": "23c1c7c6-2c99-4a61-a3f0-b213996b8f39",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WA Campaign App Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5d964e86-3171-4b00-b35c-ec25d07ee7c0",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8abc684d-d122-4aa3-9a35-8d99f88b03e1",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "11f31445-b5d4-46b5-99bf-8d99f88b03e1",
+              "name": "Phone",
+              "value": "={{ $json.Phone }}",
+              "type": "string"
+            },
+            {
+              "id": "8fc3cb01-5763-4057-abee-7751c82dbb6d",
+              "name": "campaign_id",
+              "value": "={{ $json.campaign_id }}",
+              "type": "number"
+            },
+            {
+              "id": "99a1766a-66c5-4af4-b679-23270669c792",
+              "name": "template_name",
+              "value": "={{ $json.template_name }}",
+              "type": "string"
+            },
+            {
+              "id": "acbe2e6b-a1fe-4d96-bdd5-0a82e9bc7da2",
+              "name": "lead_id",
+              "value": "={{ $json.lead_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a27f8921-bb22-41f2-847d-2747d98a6bd5",
+              "name": "template_id",
+              "value": "={{ $json.template_id }}",
+              "type": "string"
+            },
+            {
+              "id": "00d6868c-c83a-4aca-ba39-338495d816ce",
+              "name": "schema_name",
+              "value": "={{ $json.schema_name }}",
+              "type": "string"
+            },
+            {
+              "id": "50d48617-eb2a-4a49-bc74-480ecc88dca8",
+              "name": "auth_user_id",
+              "value": "={{ $json.auth_user_id }}",
+              "type": "string"
+            },
+            {
+              "id": "de5171f8-772b-47a9-86c7-9ddf5b4a81c4",
+              "name": "template_params",
+              "value": "={{ $json.template_params }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "c1ab0634-e0e7-40d0-8e20-fe7e8bc31c04",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20a8614b-9e00-4e3e-b053-eda136482cda",
+              "leftValue": "={{ $json.template_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "8315841e-7a00-4070-91c0-49dafc06bc65",
+              "leftValue": "={{ $json.auth_user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "3124d8a1-813f-4ec6-9856-18220bf8e56c",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "useCustomSchema": true,
+        "operation": "getAll",
+        "tableId": "user_senders",
+        "limit": 1,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "auth_user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.auth_user_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        896,
+        0
+      ],
+      "id": "e7892c36-acc3-436e-9741-763777b9acd3",
+      "name": "Get Sender",
+      "executeOnce": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Edit Fields').first().json.template_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "name,language,components,parameter_format"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "7c6431ec-853b-462c-8da2-7a0dcd002ccf",
+      "name": "Get Template",
+      "executeOnce": true,
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7a1b2c3d-0001-4e00-8000-000000000001",
+              "leftValue": "={{ ($json.components || []).some(c => c.type === 'HEADER' && c.format === 'IMAGE') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "7a1b2c3d-0001-4e00-8000-000000000010",
+      "name": "Image Header?"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.components.find(c => c.type === 'HEADER').example.header_handle[0] }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        -96
+      ],
+      "id": "7a1b2c3d-0001-4e00-8000-000000000011",
+      "name": "Download Template Image",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Get Sender').first().json.sender_number_id }}/media",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "messaging_product",
+              "value": "whatsapp"
+            },
+            {
+              "name": "type",
+              "value": "={{ $binary.data.mimeType }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        -96
+      ],
+      "id": "7a1b2c3d-0001-4e00-8000-000000000012",
+      "name": "Upload Header Media",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per contact, with everything the send step needs.\nconst sender = $('Get Sender').first().json || {};\nconst tpl = $('Get Template').first().json || {};\nlet mediaId = null;\nlet mediaError = '';\ntry {\n  const up = $('Upload Header Media').first().json || {};\n  mediaId = up.id || null;\n  mediaError = up.error?.message || '';\n} catch (e) { mediaId = null; }\n\nconst hasImageHeader = (tpl.components || []).some(c => c.type === 'HEADER' && c.format === 'IMAGE');\nif (hasImageHeader && !mediaId) {\n  throw new Error('Could not prepare the template header image' + (mediaError ? ': ' + mediaError : ' (download from WhatsApp failed)'));\n}\n\nreturn $('Edit Fields').all().map(item => {\n  const c = item.json;\n  const params = Array.isArray(c.template_params) ? c.template_params : [];\n  const components = [];\n  if (mediaId) components.push({ type: 'header', parameters: [{ type: 'image', image: { id: mediaId } }] });\n  if (params.length) components.push({ type: 'body', parameters: params });\n  return {\n    json: {\n      ...c,\n      Phone: String(c.Phone || '').replace(/[^\\d]/g, ''),\n      sender_number_id: sender.sender_number_id,\n      sender_number: sender.sender_number || '',\n      language_code: tpl.language || 'en',\n      header_media_id: mediaId,\n      wa_components: components\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ],
+      "id": "7a1b2c3d-0001-4e00-8000-000000000013",
+      "name": "Prepare Messages"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.sender_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.Phone, type: 'template', template: { name: $json.template_name, language: { code: $json.language_code }, components: $json.wa_components } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        0
+      ],
+      "id": "0ef22424-4a60-48c9-b1c1-8e9ae0eb18fa",
+      "name": "Send Initial Message",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn a WhatsApp Cloud API error into a short, readable reason.\nfunction friendlyError(err) {\n  if (!err) return 'Unknown error';\n  const map = {\n    131047: 'More than 24 hours since the customer last replied, so only template messages can be sent.',\n    131026: 'Message undeliverable: the number may not be on WhatsApp.',\n    131049: 'WhatsApp did not deliver this marketing message (per-user marketing limit).',\n    131056: 'Too many messages to this number in a short time.',\n    132000: 'Template variables do not match the template.',\n    132001: 'Template not found or not approved for this number.',\n    133010: 'Sender number is not registered with WhatsApp Cloud API.',\n    190: 'WhatsApp access token expired or invalid.',\n    100: 'Invalid request sent to WhatsApp.'\n  };\n  const detail = err.error_data?.details || err.message || 'error';\n  return map[err.code] ? map[err.code] + ' (' + detail + ')' : detail;\n}\n\n// Build the message-history row for each send (same order as Prepare Messages).\nconst tpl = $('Get Template').first().json || {};\nconst bodyText = (tpl.components || []).find(c => c.type === 'BODY')?.text || '';\nconst contacts = $('Prepare Messages').all();\n\nreturn $input.all().map((sent, i) => {\n  const c = contacts[i]?.json || {};\n  let text = bodyText;\n  (c.template_params || []).forEach((p, idx) => {\n    const name = p.parameter_name || p.param_name;\n    const value = p.text || '';\n    if (name) text = text.split(new RegExp('\\\\{\\\\{\\\\s*' + name + '\\\\s*\\\\}\\\\}', 'g')).join(value);\n    text = text.split(new RegExp('\\\\{\\\\{\\\\s*' + (idx + 1) + '\\\\s*\\\\}\\\\}', 'g')).join(value);\n  });\n  const waId = sent.json?.messages?.[0]?.id || '';\n  const ok = !!waId;\n  const reason = ok ? '' : friendlyError(sent.json?.error);\n  return {\n    json: {\n      ok,\n      reason,\n      schema_name: c.schema_name,\n      campaign_id: c.campaign_id ?? null,\n      row: {\n        from_number: c.sender_number || '',\n        to_number: sent.json?.contacts?.[0]?.wa_id || c.Phone || '',\n        message_text: (c.header_media_id ? '[Image] ' : '') + text + (ok ? '' : '\\n\\n⚠️ Not sent: ' + reason),\n        message_type: 'Outgoing',\n        lead_id: c.lead_id,\n        status: ok ? 'sent' : 'failed',\n        is_read: true,\n        wa_id: waId,\n        campaign_id: c.campaign_id ?? null\n      }\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        0
+      ],
+      "id": "e9981060-fe84-490e-97f1-624433d74355",
+      "name": "Build History"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            },
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $json.schema_name }}"
+            },
+            {
+              "name": "Content-Profile",
+              "value": "={{ $json.schema_name }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.row) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        0
+      ],
+      "id": "13ace8b1-2350-4eb0-b4e9-a596fc275531",
+      "name": "Create Record in message History",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "211053df-0be4-4652-864f-1e740d0db98c",
+              "leftValue": "={{ !!$json.sender_number_id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1008,
+        160
+      ],
+      "id": "a22bef83-1c33-489d-9347-8717ad552ea9",
+      "name": "Sender Found?"
+    },
+    {
+      "parameters": {
+        "errorMessage": "No WhatsApp sender number is set up for this account (public.user_senders)."
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        320
+      ],
+      "id": "ca038447-c783-44a4-96d9-f8c77e5e857f",
+      "name": "Stop: No Sender"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ecd88b2c-1266-498f-b70b-cd041c7293a5",
+              "leftValue": "={{ !!$json.id && !$json.error }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        160
+      ],
+      "id": "8bcb83fe-9851-4da6-a923-cd57bf4941d4",
+      "name": "Template OK?"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Could not load the template from WhatsApp: ' + ($json.error?.message || 'unknown error') }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        320
+      ],
+      "id": "a47230d9-5f61-4715-8306-54b672120b19",
+      "name": "Stop: Template Error"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Totals for this campaign run (visible in n8n executions) and the campaign's final status.\nconst rows = $('Build History').all().map(i => i.json);\nconst saved = $input.all().map(i => i.json);\nconst sent = rows.filter(r => r.ok).length;\nconst failed = rows.length - sent;\nconst historyErrors = saved.filter(s => s && s.code && s.message).map(s => s.message);\nreturn [{ json: {\n  campaign_id: rows[0]?.campaign_id ?? null,\n  schema_name: rows[0]?.schema_name,\n  total: rows.length,\n  sent,\n  failed,\n  failures: rows.filter(r => !r.ok).map(r => ({ to: r.row.to_number, reason: r.reason })),\n  history_save_errors: historyErrors,\n  campaign_status: sent > 0 ? 'done' : 'paused'\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        0
+      ],
+      "id": "d46e30e4-3d5d-4ec2-bd1a-fceec2e04d33",
+      "name": "Summary"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "53031161-8c80-45a4-b029-9c16e1d319e7",
+              "leftValue": "={{ $json.campaign_id != null && !!$json.schema_name }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3136,
+        0
+      ],
+      "id": "eb8b5ab9-3327-442a-b1d5-a46a4e7b52df",
+      "name": "Has Campaign?"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_campaigns",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $json.campaign_id }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Content-Profile",
+              "value": "={{ $json.schema_name }}"
+            },
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $json.schema_name }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: $json.campaign_status }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        -96
+      ],
+      "id": "03029bec-338b-4ea1-8507-9f8053e8162a",
+      "name": "Update Campaign Status",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Get Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender": {
+      "main": [
+        [
+          {
+            "node": "Sender Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Template": {
+      "main": [
+        [
+          {
+            "node": "Template OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image Header?": {
+      "main": [
+        [
+          {
+            "node": "Download Template Image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Template Image": {
+      "main": [
+        [
+          {
+            "node": "Upload Header Media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Header Media": {
+      "main": [
+        [
+          {
+            "node": "Prepare Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Messages": {
+      "main": [
+        [
+          {
+            "node": "Send Initial Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Initial Message": {
+      "main": [
+        [
+          {
+            "node": "Build History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build History": {
+      "main": [
+        [
+          {
+            "node": "Create Record in message History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sender Found?": {
+      "main": [
+        [
+          {
+            "node": "Get Template",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: No Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Template OK?": {
+      "main": [
+        [
+          {
+            "node": "Image Header?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Template Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Record in message History": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Has Campaign?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Campaign?": {
+      "main": [
+        [
+          {
+            "node": "Update Campaign Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

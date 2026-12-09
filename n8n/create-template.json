@@ -1,0 +1,635 @@
+{
+  "name": "Create WhatsApp Template",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "create-template",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e01",
+      "name": "Webhook",
+      "webhookId": "8e2f1d4a-6b7c-4d8e-9f01-2a3b4c5d6e7f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WA Campaign App Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c0f7c51-0000-4000-8000-0000000000a1",
+              "name": "meta_app_id",
+              "value": "2305457439872980",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e10",
+      "name": "Config",
+      "notes": "Set meta_app_id to your Meta App ID (developers.facebook.com → your app → App settings → Basic). Needed only for image headers."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-0001-4a00-8000-000000000001",
+              "leftValue": "={{ /^\\d+$/.test(String($json.body.waba_id || '')) && typeof $json.body.template?.name === 'string' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e02",
+      "name": "Valid Request?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-0001-4a00-8000-000000000002",
+              "leftValue": "={{ !!$json.body.header_image?.base64 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e11",
+      "name": "Has Image?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-0001-4a00-8000-000000000003",
+              "leftValue": "={{ /^\\d+$/.test(String($json.meta_app_id || '')) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        -192
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e12",
+      "name": "App ID Set?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.meta_app_id }}/uploads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "file_name",
+              "value": "={{ $json.body.header_image.name }}"
+            },
+            {
+              "name": "file_length",
+              "value": "={{ $json.body.header_image.size }}"
+            },
+            {
+              "name": "file_type",
+              "value": "={{ $json.body.header_image.type }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -288
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e13",
+      "name": "Start Image Upload",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3c0f7c51-0000-4000-8000-0000000000b1",
+              "name": "upload_session",
+              "value": "={{ $json.id || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3c0f7c51-0000-4000-8000-0000000000b2",
+              "name": "image_base64",
+              "value": "={{ $('Webhook').first().json.body.header_image.base64 }}",
+              "type": "string"
+            },
+            {
+              "id": "3c0f7c51-0000-4000-8000-0000000000b3",
+              "name": "start_error",
+              "value": "={{ $json.error ? ($json.error.error_user_msg || $json.error.message) : '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        -288
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e14",
+      "name": "Prepare Bytes"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "image_base64",
+        "options": {
+          "fileName": "={{ $('Webhook').first().json.body.header_image.name }}",
+          "mimeType": "={{ $('Webhook').first().json.body.header_image.type }}"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        -288
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e15",
+      "name": "Image to File"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $('Prepare Bytes').first().json.upload_session }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "file_offset",
+              "value": "0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        -288
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e16",
+      "name": "Upload Image Bytes",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Put Meta's upload handle into the IMAGE header of the template\nconst req = $('Webhook').first().json.body;\nconst startError = $('Prepare Bytes').first().json.start_error;\nconst res = $input.first().json || {};\nconst handle = res.h;\nif (!handle) {\n  const msg = startError || res.error?.error_user_msg || res.error?.message || 'Image upload to WhatsApp failed';\n  return [{ json: { error: { message: msg } } }];\n}\nconst template = JSON.parse(JSON.stringify(req.template));\nconst header = (template.components || []).find(c => c.type === 'HEADER' && c.format === 'IMAGE');\nif (!header) return [{ json: { error: { message: 'Template has no IMAGE header' } } }];\nheader.example = { header_handle: [handle] };\nreturn [{ json: { waba_id: req.waba_id, template } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -288
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e17",
+      "name": "Add Image Handle"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Text / no-header templates: pass through as is\nconst req = $('Webhook').first().json.body;\nreturn [{ json: { waba_id: req.waba_id, template: req.template } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e18",
+      "name": "No Image"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-0001-4a00-8000-000000000004",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2240,
+        -96
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e19",
+      "name": "Ready?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.waba_id }}/message_templates",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.template) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        -192
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e03",
+      "name": "Create Template in Meta",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": "={{ $json.error ? 400 : 200 }}"
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2688,
+        -192
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e04",
+      "name": "Return Meta Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.error }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        2464,
+        0
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e20",
+      "name": "Return Upload Error"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: { message: 'Image templates are not set up yet: meta_app_id is missing in the n8n Config node.' } }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e21",
+      "name": "App ID Missing"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: { message: 'waba_id and template are required' } }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        96
+      ],
+      "id": "3c0f7c51-7a5e-4a33-9a35-0f7a0c1d2e05",
+      "name": "Bad Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Valid Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Request?": {
+      "main": [
+        [
+          {
+            "node": "Has Image?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Image?": {
+      "main": [
+        [
+          {
+            "node": "App ID Set?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "App ID Set?": {
+      "main": [
+        [
+          {
+            "node": "Start Image Upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "App ID Missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Image Upload": {
+      "main": [
+        [
+          {
+            "node": "Prepare Bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Bytes": {
+      "main": [
+        [
+          {
+            "node": "Image to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image to File": {
+      "main": [
+        [
+          {
+            "node": "Upload Image Bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Image Bytes": {
+      "main": [
+        [
+          {
+            "node": "Add Image Handle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Image Handle": {
+      "main": [
+        [
+          {
+            "node": "Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Image": {
+      "main": [
+        [
+          {
+            "node": "Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready?": {
+      "main": [
+        [
+          {
+            "node": "Create Template in Meta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Upload Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Template in Meta": {
+      "main": [
+        [
+          {
+            "node": "Return Meta Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

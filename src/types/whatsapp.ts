@@ -1,6 +1,8 @@
 export interface WhatsAppTemplate {
   id: string;
   name: string;
+  /** Name without the account prefix (set by /api/templates) */
+  display_name?: string;
   language: string;
   status: 'APPROVED' | 'PENDING' | 'REJECTED' | 'DISABLED';
   category: 'AUTHENTICATION' | 'MARKETING' | 'UTILITY';
