@@ -1,6 +1,34 @@
 import { NextResponse } from 'next/server';
 import { MessageService } from '@/lib/message-service';
-import { createSupabaseForApiRoute } from '@/lib/supabase';
+import { createSupabaseAuthClient, createSupabaseForApiRoute } from '@/lib/supabase';
+import { fetchUserTemplates, getUserTemplateConfig } from '@/lib/templates-server';
+
+const IMAGE_MARKER = /^\[Image\]\s*/;
+
+// The chat view polls this route, so cache each user's template-name -> header
+// image URL map for a while instead of asking Meta on every poll.
+const HEADER_IMAGE_TTL_MS = 10 * 60 * 1000;
+const headerImageCache = new Map<string, { at: number; images: Map<string, string> }>();
+
+async function getHeaderImages(request: Request): Promise<Map<string, string>> {
+  const auth = createSupabaseAuthClient(request);
+  const { userId, config } = await getUserTemplateConfig(auth);
+  if (!config) return new Map();
+
+  const cached = headerImageCache.get(userId);
+  if (cached && Date.now() - cached.at < HEADER_IMAGE_TTL_MS) return cached.images;
+
+  const templates = await fetchUserTemplates(userId, config.wabaId);
+  const images = new Map<string, string>();
+  for (const t of templates) {
+    const header = (t.components as Array<{ type?: string; format?: string; example?: { header_handle?: string[] } }> | undefined)
+      ?.find((c) => c.type === 'HEADER' && c.format === 'IMAGE');
+    const url = header?.example?.header_handle?.[0];
+    if (typeof url === 'string' && url.startsWith('https://')) images.set(t.name, url);
+  }
+  headerImageCache.set(userId, { at: Date.now(), images });
+  return images;
+}
 
 export async function GET(
   request: Request,
@@ -18,7 +46,35 @@ export async function GET(
 
     // Fetch real data from the database
     const messages = await MessageService.getMessages(supabase, leadId);
-    
+
+    // Image-header campaign messages are stored as "[Image] <text>". Attach the
+    // template's header image so the chat can show it. The image itself lives
+    // only in Meta; a failure here just leaves the text as it is.
+    const imageMessages = messages.filter((m) => IMAGE_MARKER.test(m.message_text || '') && m.campaign_id != null);
+    if (imageMessages.length > 0) {
+      try {
+        const campaignIds = [...new Set(imageMessages.map((m) => m.campaign_id))];
+        const { data: campaigns } = await supabase
+          .from('wa_campaigns')
+          .select('id, template_name')
+          .in('id', campaignIds);
+        const templateByCampaign = new Map<string, string>(
+          (campaigns || []).map((c: { id: number | string; template_name: string }) => [String(c.id), c.template_name])
+        );
+        const images = await getHeaderImages(request);
+        for (const m of imageMessages) {
+          const templateName = templateByCampaign.get(String(m.campaign_id));
+          const url = templateName ? images.get(templateName) : undefined;
+          if (url) {
+            m.header_image_url = url;
+            m.message_text = m.message_text.replace(IMAGE_MARKER, '');
+          }
+        }
+      } catch (imageError) {
+        console.warn('Could not attach template header images:', imageError);
+      }
+    }
+
     return NextResponse.json(messages);
   } catch (error) {
     console.error('Error in messages API:', error);

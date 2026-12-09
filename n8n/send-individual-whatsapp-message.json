@@ -1,0 +1,484 @@
+{
+  "name": "Send Whatsapp Individual Message",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "single-message",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "30570a29-053c-49f8-90cd-3c4c0183699c",
+      "name": "Webhook",
+      "webhookId": "f0910090-2671-4dc1-9e88-63be35aeca98",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "WA Campaign App Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read and check the request from the app (or the auto-reply workflow).\nconst b = $json.body || {};\nconst phone = String(b.Phone || b.phone_number || '').replace(/[^\\d]/g, '');\nconst cid = b.campaign_id === '' || b.campaign_id == null ? null : Number(b.campaign_id);\nconst missing = [];\nif (!phone) missing.push('Phone');\nif (!String(b.message_content || '').trim()) missing.push('message_content');\nif (!b.auth_user_id) missing.push('auth_user_id');\nif (!b.schema_name) missing.push('schema_name');\nreturn [{ json: {\n  valid: missing.length === 0,\n  error: missing.length ? 'Missing required fields: ' + missing.join(', ') : '',\n  phone,\n  message_content: String(b.message_content || ''),\n  lead_id: b.lead_id || null,\n  campaign_id: Number.isFinite(cid) ? cid : null,\n  schema_name: String(b.schema_name || ''),\n  auth_user_id: String(b.auth_user_id || '')\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3bee67bb-6adf-4ccd-9675-73bf54b10b5c",
+      "name": "Read Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0ea006a8-72cb-4439-9cbb-6b795f7a6017",
+              "leftValue": "={{ $json.valid === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "463c3db8-aede-4f4e-923f-383acbaf0ad2",
+      "name": "Valid Request?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.error }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        160
+      ],
+      "id": "26bea2f7-19f8-4494-9788-f538f0b99059",
+      "name": "Respond: Bad Request"
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/user_senders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "sender_number_id,sender_number"
+            },
+            {
+              "name": "auth_user_id",
+              "value": "=eq.{{ $json.auth_user_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "6e8dc2ec-45c5-40ee-980e-ecd7abb05cfc",
+      "name": "Get Sender",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d26f688a-c3b7-4b70-8a20-bf7dea9b39f3",
+              "leftValue": "={{ !!$json.sender_number_id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "63e72ce2-66bf-49da-a721-f8f459d52604",
+      "name": "Sender Found?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.message ? 'Could not read sender settings: ' + $json.message : 'No WhatsApp sender number is set up for this account.' }) }}",
+        "options": {
+          "responseCode": 404
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        64
+      ],
+      "id": "eee3393a-4713-4133-92ad-438aa93b0ee1",
+      "name": "Respond: No Sender"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v23.0/{{ $json.sender_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Read Request').first().json.phone, type: 'text', text: { body: $('Read Request').first().json.message_content } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -192
+      ],
+      "id": "897a5edd-a2e4-4f4b-9024-4d3f9bb6cd25",
+      "name": "Send Text Message",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "rgcgN2zeZ21gCH23",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "da1ebcd9-0f29-437a-8fd5-4631487a24f2",
+              "leftValue": "={{ !!$json.messages?.[0]?.id }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        -192
+      ],
+      "id": "11ccd86e-5029-4dbf-afa6-63866b231d1e",
+      "name": "Sent?"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn a WhatsApp Cloud API error into a short, readable reason.\nfunction friendlyError(err) {\n  if (!err) return 'Unknown error';\n  const map = {\n    131047: 'More than 24 hours since the customer last replied, so only template messages can be sent.',\n    131026: 'Message undeliverable: the number may not be on WhatsApp.',\n    131049: 'WhatsApp did not deliver this marketing message (per-user marketing limit).',\n    131056: 'Too many messages to this number in a short time.',\n    132000: 'Template variables do not match the template.',\n    132001: 'Template not found or not approved for this number.',\n    133010: 'Sender number is not registered with WhatsApp Cloud API.',\n    190: 'WhatsApp access token expired or invalid.',\n    100: 'Invalid request sent to WhatsApp.'\n  };\n  const detail = err.error_data?.details || err.message || 'error';\n  return map[err.code] ? map[err.code] + ' (' + detail + ')' : detail;\n}\n\nconst err = $json.error || {};\nreturn [{ json: { success: false, error: friendlyError(err), code: err.code ?? null } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -32
+      ],
+      "id": "476f8bde-8da6-43b8-b69c-c024240bdc11",
+      "name": "Explain Error"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        -32
+      ],
+      "id": "52842ec2-fba4-438a-a87a-e4033f6ba5e0",
+      "name": "Respond: Send Failed"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            },
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $('Read Request').first().json.schema_name }}"
+            },
+            {
+              "name": "Content-Profile",
+              "value": "={{ $('Read Request').first().json.schema_name }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from_number: $('Get Sender').first().json.sender_number, to_number: $json.contacts?.[0]?.wa_id || $('Read Request').first().json.phone, message_text: $('Read Request').first().json.message_content, message_type: 'Outgoing', lead_id: $('Read Request').first().json.lead_id, status: 'sent', is_read: true, wa_id: $json.messages[0].id, campaign_id: $('Read Request').first().json.campaign_id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        -288
+      ],
+      "id": "a0e9b7d5-88f1-4a04-bb82-db9da343e1b9",
+      "name": "Create Record in message History",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, wa_id: $('Send Text Message').first().json.messages[0].id, history_saved: !$json.code, history_error: $json.code ? $json.message : null }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        -288
+      ],
+      "id": "bd890e12-8616-47d8-829f-944bce2e6d5e",
+      "name": "Respond: Sent"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Request": {
+      "main": [
+        [
+          {
+            "node": "Valid Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Request?": {
+      "main": [
+        [
+          {
+            "node": "Get Sender",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sender": {
+      "main": [
+        [
+          {
+            "node": "Sender Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sender Found?": {
+      "main": [
+        [
+          {
+            "node": "Send Text Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: No Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Text Message": {
+      "main": [
+        [
+          {
+            "node": "Sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sent?": {
+      "main": [
+        [
+          {
+            "node": "Create Record in message History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Explain Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain Error": {
+      "main": [
+        [
+          {
+            "node": "Respond: Send Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Record in message History": {
+      "main": [
+        [
+          {
+            "node": "Respond: Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}

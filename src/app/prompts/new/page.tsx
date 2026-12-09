@@ -39,9 +39,9 @@ export default function NewPromptPage() {
   };
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-2xl">
+    <div className="container mx-auto py-6 sm:py-8 px-4 max-w-2xl">
       {/* Header */}
-      <div className="flex items-center gap-4 mb-8">
+      <div className="flex items-start sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
         <Button
           variant="ghost"
           size="sm"
@@ -52,7 +52,7 @@ export default function NewPromptPage() {
           Back
         </Button>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Create New Prompt</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Create New Prompt</h1>
           <p className="text-muted-foreground mt-2">
             Add a new GPT prompt for automated responses
           </p>

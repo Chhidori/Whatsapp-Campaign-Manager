@@ -1,54 +1,45 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createBrowserClient } from '@supabase/ssr';
+import { createSupabaseAuthClient } from '@/lib/supabase';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing required Supabase environment variables: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY');
-}
-
-// Create a client specifically for public schema operations
-const publicSupabase = createBrowserClient(supabaseUrl, supabaseAnonKey, {
-  db: {
-    schema: 'public'
-  }
-});
-
+// Returns the logged-in user's custom_settings from public.user_schema.
+// Uses the user's session (not an anonymous client) because RLS on
+// public.user_schema only lets a user read their own row.
+// The old `?userId=` query param is accepted but ignored.
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const supabase = createSupabaseAuthClient(request);
 
-    if (!userId) {
-      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({
+        error: `User not authenticated (${authError?.message || 'no session cookie'}). Please log out and log in again.`
+      }, { status: 401 });
     }
 
-    // Query the user_schema table in public schema for custom_settings using auth_user_id
-    const { data, error } = await publicSupabase
+    const { data, error } = await supabase
+      .schema('public')
       .from('user_schema')
       .select('schema_name, custom_settings')
-      .eq('auth_user_id', userId)
+      .eq('auth_user_id', user.id)
       .single();
 
-    if (error) {
+    if (error || !data) {
       console.error('Error fetching user custom settings:', error);
-      return NextResponse.json({ 
+      return NextResponse.json({
         error: 'Custom settings not found for user',
-        details: error.message
+        details: error?.message
       }, { status: 404 });
     }
 
-    // Return custom_settings or empty object as fallback
-    return NextResponse.json({ 
-      userId,
+    return NextResponse.json({
+      userId: user.id,
       schema_name: data.schema_name,
       custom_settings: data.custom_settings || {}
     });
   } catch (error) {
     console.error('Error in user-schema custom-settings API:', error);
-    return NextResponse.json({ 
-      error: 'Failed to fetch user custom settings',
+    return NextResponse.json({
+      error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'
     }, { status: 500 });
   }

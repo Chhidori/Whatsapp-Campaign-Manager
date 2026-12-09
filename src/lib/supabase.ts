@@ -127,10 +127,7 @@ export const createSupabaseForApiRoute = (request: Request) => {
         const cookieHeader = request.headers.get('cookie')
         if (!cookieHeader) return []
         
-        return cookieHeader.split(';').map(cookie => {
-          const [name, value] = cookie.trim().split('=')
-          return { name, value }
-        })
+        return parseCookieHeader(cookieHeader)
       },
       setAll(/* cookiesToSet */) {
         // In API routes, you'll need to handle setting cookies in the response
@@ -139,6 +136,40 @@ export const createSupabaseForApiRoute = (request: Request) => {
     },
     db: {
       schema: userSchema
+    }
+  })
+}
+
+/** Split a Cookie header into name/value pairs (values may themselves contain "="). */
+function parseCookieHeader(cookieHeader: string): { name: string; value: string }[] {
+  return cookieHeader
+    .split(';')
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(part => {
+      const i = part.indexOf('=')
+      return i === -1 ? { name: part, value: '' } : { name: part.slice(0, i), value: part.slice(i + 1) }
+    })
+}
+
+/**
+ * Session-aware client for routes that only need the logged-in user and the
+ * public schema (e.g. public.user_schema). Unlike createSupabaseForApiRoute it
+ * does not need the user_schema cookie.
+ */
+export const createSupabaseAuthClient = (request: Request) => {
+  return createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        const cookieHeader = request.headers.get('cookie')
+        return cookieHeader ? parseCookieHeader(cookieHeader) : []
+      },
+      setAll() {
+        // Session refresh cookies are written by middleware.
+      },
+    },
+    db: {
+      schema: 'public'
     }
   })
 }

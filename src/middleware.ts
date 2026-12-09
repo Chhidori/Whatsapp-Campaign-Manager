@@ -94,7 +94,17 @@ export async function middleware(request: NextRequest) {
           return response
         }
 
-        // Set the user schema cookie
+        // Make the schema visible to the route handling THIS request too
+        // (API routes read it from the request's cookies). Without this the
+        // first request after login, or any request where the browser lost
+        // the cookie, fails with "User schema not found in request".
+        request.cookies.set('user_schema', userSchemaData.schema_name)
+        console.log(`[middleware] user_schema cookie missing on ${pathname}; using ${userSchemaData.schema_name}`)
+        const previousResponse = supabaseResponse
+        supabaseResponse = NextResponse.next({ request })
+        previousResponse.cookies.getAll().forEach((cookie) => supabaseResponse.cookies.set(cookie))
+
+        // And store it in the browser for later requests
         supabaseResponse.cookies.set('user_schema', userSchemaData.schema_name, {
           path: '/',
           maxAge: 7 * 24 * 60 * 60, // 7 days
@@ -122,7 +132,10 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
+     * - PWA files: manifest.webmanifest, sw.js, offline.html, icons/
+     *   (browsers fetch these without the login cookie; a redirect to /login
+     *   would break installing the app and the offline page)
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

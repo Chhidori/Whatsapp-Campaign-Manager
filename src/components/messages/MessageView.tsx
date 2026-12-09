@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { ContactWithHistory, MessageHistory, CustomSettings } from '@/types/campaign';
-import { SquareCheckBig, Loader2 } from 'lucide-react';
+import { SquareCheckBig, Loader2, ArrowLeft } from 'lucide-react';
 import LeadStatusRibbon from './LeadStatusRibbon';
 
 interface MessageViewProps {
@@ -15,6 +15,7 @@ interface MessageViewProps {
   onMessagesRead?: () => void; // Callback when messages are marked as read
   customSettings?: CustomSettings | null;
   onContactUpdate?: (contact: ContactWithHistory) => void; // Callback when contact is updated
+  onBack?: () => void; // Phones: go back to the contact list
 }
 
 const formatMessageTime = (date: string) => {
@@ -127,7 +128,7 @@ const getStatusText = (status: string) => {
   }
 };
 
-export default function MessageView({ contact, messages, loading, onMessageSent, onSilentRefresh, unreadCount = 0, onMessagesRead, customSettings, onContactUpdate }: MessageViewProps) {
+export default function MessageView({ contact, messages, loading, onMessageSent, onSilentRefresh, unreadCount = 0, onMessagesRead, customSettings, onContactUpdate, onBack }: MessageViewProps) {
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [markingAsRead, setMarkingAsRead] = useState(false);
@@ -353,21 +354,31 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
   return (
     <div className="flex flex-col h-full">
       {/* Header - Fixed at top */}
-      <div className="flex-shrink-0 p-4 border-b border-gray-200 bg-white">
-        <div className="flex items-center">
-          <div className="w-10 h-10 bg-gray-300 rounded-full flex items-center justify-center mr-3">
+      <div className="flex-shrink-0 px-3 py-3 sm:p-4 border-b border-gray-200 bg-white">
+        <div className="flex items-start sm:items-center">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="md:hidden -ml-1 mr-2 p-2 rounded-full hover:bg-gray-100"
+              aria-label="Back to contacts"
+            >
+              <ArrowLeft className="h-5 w-5 text-gray-700" />
+            </button>
+          )}
+          <div className="w-10 h-10 shrink-0 bg-gray-300 rounded-full flex items-center justify-center mr-3">
             <span className="text-gray-600 font-medium">
               {contact.name ? contact.name.charAt(0).toUpperCase() : '?'}
             </span>
           </div>
-          <div className="flex-1">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-gray-900">
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
                   {contact.name || 'Unknown Contact'}
                 </h2>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 overflow-x-auto -mx-1 px-1">
                 {/* Lead Status Ribbon */}
                 {customSettings?.field_configurations?.lead_status && (
                   <LeadStatusRibbon
@@ -482,7 +493,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                           key={message.id}
                           className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
                         >
-                          <div className={`max-w-xs lg:max-w-md xl:max-w-lg ${isOutgoing ? 'text-right' : 'text-left'}`}>
+                          <div className={`max-w-[85%] sm:max-w-xs lg:max-w-md xl:max-w-lg ${isOutgoing ? 'text-right' : 'text-left'}`}>
                             <div
                               className={`
                                 p-3 rounded-lg inline-block relative
@@ -492,8 +503,20 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                                 }
                               `}
                             >
+                              {message.header_image_url && (
+                                <a href={message.header_image_url} target="_blank" rel="noopener noreferrer" className="block mb-2">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={message.header_image_url}
+                                    alt="Template header image"
+                                    loading="lazy"
+                                    className="rounded-md w-full max-h-80 object-cover bg-white/20"
+                                    onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                  />
+                                </a>
+                              )}
                               <pre className={`text-sm whitespace-pre-wrap font-sans ${isOutgoing ? 'text-left' : ''}`}>{message.message_text}</pre>
-                              
+
                               {/* Time and Status in message bubble */}
                               <div className={`flex items-center justify-end mt-2 text-xs ${isOutgoing ? 'text-blue-100' : 'text-gray-500'}`}>
                                 <span title={`${isOutgoing ? 'Sent' : 'Received'} at ${formatMessageTime(message.created_date)}`} className="cursor-help">
@@ -540,7 +563,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
       </div>
 
       {/* Message Input - Fixed at bottom */}
-      <div className="flex-shrink-0 p-4 border-t border-gray-200 bg-white">
+      <div className="flex-shrink-0 p-3 sm:p-4 border-t border-gray-200 bg-white">
         <div className="flex items-center space-x-2">
           <input
             type="text"
@@ -549,17 +572,18 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
             onChange={(e) => setMessageText(e.target.value)}
             onKeyPress={handleKeyPress}
             disabled={sending}
-            className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none disabled:opacity-50"
+            enterKeyHint="send"
+            className="flex-1 min-w-0 p-3 text-base sm:text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none disabled:opacity-50"
           />
           <button
             onClick={handleSendMessage}
             disabled={!messageText.trim() || sending}
-            className="px-4 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 font-medium"
+            className="px-4 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 font-medium shrink-0"
           >
             {sending ? 'Sending...' : 'Send'}
           </button>
         </div>
-        <p className="text-xs text-gray-500 mt-2">
+        <p className="hidden sm:block text-xs text-gray-500 mt-2">
           {sending ? 'Sending message...' : 'Press Enter to send or click Send button'}
         </p>
       </div>

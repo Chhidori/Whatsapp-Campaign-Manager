@@ -40,6 +40,8 @@ export interface MessageHistory {
   lead_id: string;
   is_read: boolean;
   created_date: string;
+  /** Template header image for image-header campaign messages (added by /api/messages/[leadId]) */
+  header_image_url?: string;
   campaign_id?: string;
 }
 

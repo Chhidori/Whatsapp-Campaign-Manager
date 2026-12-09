@@ -16,6 +16,7 @@ import { getStatusBadgeVariant } from '@/lib/whatsapp-api';
 interface ApiTemplateResponse {
   id: string;
   name: string;
+  display_name?: string;
   language: string;
   status: string;
   category: string;
@@ -43,9 +44,10 @@ export default function TemplateSelect({ selectedTemplate, onTemplateChange }: T
     const loadTemplates = async () => {
       setLoading(true);
       try {
-        const webhookUrl = process.env.NEXT_PUBLIC_WEBHOOK_URL || 'https://n8n.funbook.org.in/webhook/templates';
+        // Server route: returns only this account's templates (see /api/templates)
+        const templatesUrl = '/api/templates';
         
-        const response = await fetch(webhookUrl, {
+        const response = await fetch(templatesUrl, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
@@ -65,6 +67,7 @@ export default function TemplateSelect({ selectedTemplate, onTemplateChange }: T
         const fetchedTemplates: WhatsAppTemplate[] = templatesData.map((item: ApiTemplateResponse) => ({
           id: item.id,
           name: item.name,
+          display_name: item.display_name,
           language: item.language || 'en_US',
           status: item.status as 'APPROVED' | 'PENDING' | 'REJECTED',
           category: item.category as 'UTILITY' | 'MARKETING' | 'AUTHENTICATION',
@@ -108,7 +111,7 @@ export default function TemplateSelect({ selectedTemplate, onTemplateChange }: T
               <SelectItem key={template.id} value={template.name} className="hover:bg-gray-50">
                 <div className="flex items-center justify-between w-full">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium">{template.name.replace(/_/g, ' ')}</span>
+                    <span className="font-medium">{(template.display_name ?? template.name).replace(/_/g, ' ')}</span>
                     <Badge variant="outline" className="text-xs">
                       {template.category}
                     </Badge>

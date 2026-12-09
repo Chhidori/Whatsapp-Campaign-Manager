@@ -69,9 +69,10 @@ export default function TemplateParameterMapping({
       setError(null);
       
       try {
-        const webhookUrl = process.env.NEXT_PUBLIC_WEBHOOK_URL || 'https://n8n.funbook.org.in/webhook/templates';
+        // Server route: returns only this account's templates (see /api/templates)
+        const templatesUrl = '/api/templates';
         
-        const response = await fetch(webhookUrl, {
+        const response = await fetch(templatesUrl, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',

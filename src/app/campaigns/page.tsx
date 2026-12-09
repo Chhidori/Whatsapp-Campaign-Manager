@@ -98,11 +98,11 @@ export default function CampaignsPage() {
 
 
   return (
-    <div className="container mx-auto py-8 px-4">
+    <div className="container mx-auto py-6 sm:py-8 px-4">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6 sm:mb-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Campaigns</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Campaigns</h1>
           <p className="text-muted-foreground mt-2">
             Create and manage your WhatsApp bulk messaging campaigns
           </p>
@@ -196,7 +196,7 @@ export default function CampaignsPage() {
               <div className="flex items-center text-sm text-muted-foreground">
                 Showing {((currentPage - 1) * campaignsPerPage) + 1} to {Math.min(currentPage * campaignsPerPage, totalCampaigns)} of {totalCampaigns} campaigns
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"

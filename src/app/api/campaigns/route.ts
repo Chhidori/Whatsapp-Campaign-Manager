@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseForApiRoute } from '@/lib/supabase';
 import { getUserSchemaFromServerCookies } from '@/lib/server-user-schema';
-
-// Interface for template API response
-interface TemplateApiResponse {
-  name: string;
-  parameter_format?: string;
-}
+import { TemplateAccessError, fetchUserTemplates, getUserTemplateConfig, n8nHeaders } from '@/lib/templates-server';
 
 // Interface for parameter mapping
 interface ParameterMapping {
@@ -90,6 +85,48 @@ export async function POST(request: NextRequest) {
     const { name, description, template_name, template_id, contacts, scheduled_at, prompt_id, auto_reply, parameter_mappings } = body;
     console.log('Extracted data:', { name, description, template_name, template_id, scheduled_at, prompt_id, auto_reply, parameter_mappings, contactCount: contacts?.length });
 
+    // Only this account's templates (name starts with its template_prefix) may be used.
+    // All clients share one WABA, so without this check a crafted request could send
+    // another client's template.
+    let templateConfig;
+    try {
+      ({ config: templateConfig } = await getUserTemplateConfig(supabase));
+    } catch (error) {
+      const status = error instanceof TemplateAccessError ? error.status : 500;
+      return NextResponse.json({ error: 'Could not verify template access' }, { status });
+    }
+    if (!templateConfig || typeof template_name !== 'string' || !template_name.startsWith(templateConfig.prefix)) {
+      return NextResponse.json(
+        { error: 'This template is not available for your account' },
+        { status: 403 }
+      );
+    }
+
+    // The same phone number twice in one upload would break the unique phone
+    // constraint on wa_contacts (and message the person twice): keep the first row.
+    const seenPhones = new Set<string>();
+    const uniqueContacts = (Array.isArray(contacts) ? contacts : []).filter(
+      (c: { phone_number?: string; phone?: string; Phone?: string }) => {
+        const phone = String(c?.phone_number || c?.phone || c?.Phone || '').replace(/[^\d+]/g, '');
+        if (!phone || seenPhones.has(phone)) return false;
+        seenPhones.add(phone);
+        return true;
+      }
+    );
+    const skippedDuplicates = (Array.isArray(contacts) ? contacts.length : 0) - uniqueContacts.length;
+    if (uniqueContacts.length === 0) {
+      return NextResponse.json({ error: 'Add at least one contact with a phone number.' }, { status: 400 });
+    }
+
+    // Campaign names are unique: say so clearly instead of a database error.
+    const { data: sameName } = await supabase.from('wa_campaigns').select('id').eq('name', name).limit(1);
+    if (sameName && sameName.length > 0) {
+      return NextResponse.json(
+        { error: `A campaign named "${name}" already exists. Please use a different name.` },
+        { status: 409 }
+      );
+    }
+
     // Step 1: Insert campaign into database
     const campaignInsertData = {
       name,
@@ -135,9 +172,16 @@ export async function POST(request: NextRequest) {
       console.error('Error hint:', campaignError.hint);
       console.error('Error details:', campaignError.details);
       
+      if (campaignError.code === '23505') {
+        return NextResponse.json(
+          { error: `A campaign named "${name}" already exists. Please use a different name.` },
+          { status: 409 }
+        );
+      }
+
       return NextResponse.json(
-        { 
-          error: 'Failed to create campaign', 
+        {
+          error: `Failed to create campaign: ${campaignError.message}`,
           details: campaignError.message,
           code: campaignError.code,
           hint: campaignError.hint,
@@ -154,7 +198,7 @@ export async function POST(request: NextRequest) {
     // Step 1.5: Insert contacts into wa_contacts table with duplicate handling
     console.log('=== INSERTING CONTACTS WITH DUPLICATE HANDLING ===');
     
-    const contactsWithLeadIds = contacts.map((contact: { 
+    const contactsWithLeadIds = uniqueContacts.map((contact: {
       name?: string; 
       phone_number?: string; 
       phone?: string; 
@@ -186,10 +230,11 @@ export async function POST(request: NextRequest) {
 
     if (checkError) {
       console.error('Error checking existing contacts:', checkError);
+      // Undo the campaign so a retry with the same name works
+      await supabase.from('wa_campaigns').delete().eq('id', campaignId);
       return NextResponse.json({
         success: false,
-        error: 'Campaign created but failed to check existing contacts',
-        campaign,
+        error: `Failed to check contacts: ${checkError.message}`,
         contactsError: checkError.message
       }, { status: 500 });
     }
@@ -266,10 +311,11 @@ export async function POST(request: NextRequest) {
         console.error('=== NEW CONTACTS INSERTION ERROR ===');
         console.error('Contacts error details:', JSON.stringify(contactsError, null, 2));
         
+        // Undo the campaign so a retry with the same name works
+        await supabase.from('wa_campaigns').delete().eq('id', campaignId);
         return NextResponse.json({
           success: false,
-          error: 'Campaign created but failed to insert new contacts',
-          campaign,
+          error: `Failed to save contacts: ${contactsError.message}`,
           contactsError: contactsError.message
         }, { status: 500 });
       }
@@ -306,13 +352,10 @@ export async function POST(request: NextRequest) {
     let templateType = '';
     try {
       // Fetch template information to get parameter_format
-      const templatesResponse = await fetch(process.env.NEXT_PUBLIC_WEBHOOK_URL || 'https://n8n.funbook.org.in/webhook/templates');
-      if (templatesResponse.ok) {
-        const templatesData = await templatesResponse.json();
-        const templateData = templatesData.data?.find((t: TemplateApiResponse) => t.name === template_name);
-        if (templateData && templateData.parameter_format) {
-          templateType = templateData.parameter_format.toLowerCase();
-        }
+      const templates = await fetchUserTemplates(authUserId, templateConfig.wabaId);
+      const templateData = templates.find((t) => t.name === template_name);
+      if (templateData && templateData.parameter_format) {
+        templateType = templateData.parameter_format.toLowerCase();
       }
     } catch (error) {
       console.error('Error fetching template information:', error);
@@ -369,9 +412,7 @@ export async function POST(request: NextRequest) {
     try {
       const webhookResponse = await fetch(webhookUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: n8nHeaders(), // includes X-App-Secret for the n8n Header Auth
         body: JSON.stringify(webhookPayload)
       });
 
@@ -394,6 +435,7 @@ export async function POST(request: NextRequest) {
         campaign,
         webhookResult,
         contactStats: {
+          skipped_duplicates: skippedDuplicates,
           total: allContactsForWebhook.length,
           new: insertedContacts.length,
           existing: existingContactsForWebhook.length
