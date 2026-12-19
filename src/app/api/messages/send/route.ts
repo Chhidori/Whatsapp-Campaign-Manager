@@ -1,6 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserSchemaFromServerCookies } from '@/lib/server-user-schema';
-import { n8nHeaders } from '@/lib/templates-server';
+import { createSupabaseAuthClient } from '@/lib/supabase';
+import {
+  TemplateAccessError,
+  fetchUserTemplates,
+  filterTemplatesForPrefix,
+  getUserTemplateConfig,
+  n8nHeaders,
+} from '@/lib/templates-server';
+import {
+  SendableTemplate,
+  buildTemplateMessage,
+  getTemplateHeaderImage,
+  hasUnsupportedHeader,
+  missingTemplateValues,
+  renderTemplateText,
+} from '@/lib/template-message';
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,11 +41,58 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     console.log('Request body received:', JSON.stringify(body, null, 2));
     
-    const { lead_id, message_content, phone_number, name, campaign_id } = body;
-    console.log('Extracted data:', { lead_id, message_content, phone_number, name, campaign_id });
+    const { lead_id, phone_number, name, campaign_id } = body;
+    let message_content: string = typeof body.message_content === 'string' ? body.message_content : '';
+    let waMessage: object | undefined;
+
+    // Template send (used when the 24-hour window is closed): only this account's
+    // own APPROVED templates, rebuilt here from Meta's copy of the template.
+    if (body.template) {
+      const templateName = String(body.template.name || '');
+      const values: Record<string, string> = {};
+      for (const [key, value] of Object.entries(body.template.values || {})) {
+        values[key] = String(value ?? '').trim();
+      }
+
+      try {
+        const { userId, config } = await getUserTemplateConfig(createSupabaseAuthClient(request));
+        if (!config) {
+          return NextResponse.json({ success: false, error: 'Templates are not set up for this account.' }, { status: 403 });
+        }
+        if (!templateName.startsWith(config.prefix)) {
+          return NextResponse.json({ success: false, error: 'This template is not available for your account.' }, { status: 403 });
+        }
+        const templates = filterTemplatesForPrefix(await fetchUserTemplates(userId, config.wabaId), config.prefix);
+        const template = templates.find((t) => t.name === templateName) as SendableTemplate | undefined;
+        if (!template) {
+          return NextResponse.json({ success: false, error: 'Template not found.' }, { status: 404 });
+        }
+        if (template.status !== 'APPROVED') {
+          return NextResponse.json({ success: false, error: `Template is ${template.status || 'not approved'} — only APPROVED templates can be sent.` }, { status: 400 });
+        }
+        if (hasUnsupportedHeader(template)) {
+          return NextResponse.json({ success: false, error: 'Templates with video or document headers cannot be sent from the chat.' }, { status: 400 });
+        }
+        const missing = missingTemplateValues(template, values);
+        if (missing.length) {
+          return NextResponse.json({ success: false, error: `Please fill: ${missing.join(', ')}` }, { status: 400 });
+        }
+
+        waMessage = buildTemplateMessage(template, values);
+        // "[Image:<template>]" lets the chat show the header image later.
+        message_content = (getTemplateHeaderImage(template) ? `[Image:${template.name}] ` : '') + renderTemplateText(template, values);
+      } catch (templateError) {
+        if (templateError instanceof TemplateAccessError) {
+          return NextResponse.json({ success: false, error: templateError.message }, { status: templateError.status });
+        }
+        throw templateError;
+      }
+    }
+
+    console.log('Extracted data:', { lead_id, message_content, phone_number, name, campaign_id, template: body.template?.name });
 
     // Validate required fields
-    if (!lead_id || !message_content) {
+    if (!lead_id || !message_content.trim()) {
       return NextResponse.json(
         { error: 'Missing required fields: lead_id and message_content are required' },
         { status: 400 }
@@ -55,10 +117,11 @@ export async function POST(request: NextRequest) {
       Phone: phone_number || '',
       campaign_id: campaign_id || null, // Include campaign_id if available
       lead_id: lead_id,
-      message_content: message_content, // This is the extra field - the message user typed
+      message_content: message_content, // Typed text, or the filled template text for the history
       schema_name: userSchema,
-      auth_user_id: authUserId
-      // Exclude template_id and template_name for individual messages
+      auth_user_id: authUserId,
+      // Ready-made WhatsApp message for template sends; n8n sends plain text when absent.
+      ...(waMessage && { wa_message: waMessage }),
     };
 
     console.log('Sending individual message webhook to:', webhookUrl);

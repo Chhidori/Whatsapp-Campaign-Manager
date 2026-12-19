@@ -2,8 +2,11 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { ContactWithHistory, MessageHistory, CustomSettings } from '@/types/campaign';
-import { SquareCheckBig, Loader2, ArrowLeft } from 'lucide-react';
+import { SquareCheckBig, Loader2, ArrowLeft, FileText, Clock, Check, CheckCheck, AlertCircle } from 'lucide-react';
 import LeadStatusRibbon from './LeadStatusRibbon';
+import SendTemplateDialog from './SendTemplateDialog';
+import { SERVICE_WINDOW_MS } from '@/lib/template-message';
+import { formatPhoneNumber } from '@/lib/phone-format';
 
 interface MessageViewProps {
   contact: ContactWithHistory;
@@ -73,66 +76,58 @@ const groupMessagesByDate = (messages: MessageHistory[]) => {
   }));
 };
 
-const getStatusIcon = (status: string) => {
-  switch (status.toLowerCase()) {
-    case 'sent':
-      return '✓';
-    case 'delivered':
-      return '✓✓';
-    case 'read':
-      return '✓✓';
-    case 'pending':
-    case 'queued':
-      return '🕐';
-    case 'failed':
-      return '❌';
-    default:
-      return '';
-  }
+const parseUtc = (date: string) => new Date(date + (date.includes('Z') ? '' : 'Z'));
+
+const formatDuration = (ms: number) => {
+  const minutes = Math.max(1, Math.floor(ms / 60000));
+  if (minutes >= 48 * 60) return `${Math.floor(minutes / 1440)} days`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
-const getStatusColor = (status: string) => {
-  switch (status.toLowerCase()) {
-    case 'sent':
-      return 'text-gray-400'; // Single gray check
-    case 'delivered':
-      return 'text-gray-400'; // Double gray checks
-    case 'read':
-      return 'text-white'; // Double white checks
-    case 'pending':
-    case 'queued':
-      return 'text-gray-400'; // Gray clock
-    case 'failed':
-      return 'text-red-500'; // Red X
-    default:
-      return 'text-gray-300';
-  }
+// WhatsApp delivery receipts (n8n updates wa_message_history.status):
+// sent = one tick, delivered = two ticks, read = two blue ticks.
+const STATUS_INFO: Record<string, { label: string; className: string; Icon: typeof Check }> = {
+  sent: { label: 'Sent', className: 'text-blue-100/80', Icon: Check },
+  delivered: { label: 'Delivered', className: 'text-blue-100/80', Icon: CheckCheck },
+  read: { label: 'Read', className: 'text-cyan-300', Icon: CheckCheck },
+  pending: { label: 'Sending…', className: 'text-blue-100/80', Icon: Clock },
+  queued: { label: 'Queued', className: 'text-blue-100/80', Icon: Clock },
+  // Older campaign rows were saved as 'Draft' after WhatsApp accepted them.
+  draft: { label: 'Sent', className: 'text-blue-100/80', Icon: Check },
+  failed: { label: 'Not delivered', className: 'text-red-200', Icon: AlertCircle },
 };
 
-const getStatusText = (status: string) => {
-  switch (status.toLowerCase()) {
-    case 'sent':
-      return 'Sent';
-    case 'delivered':
-      return 'Delivered';
-    case 'read':
-      return 'Read';
-    case 'pending':
-      return 'Pending';
-    case 'queued':
-      return 'Queued';
-    case 'failed':
-      return 'Failed to send';
-    default:
-      return status;
-  }
+const StatusTicks = ({ status }: { status: string }) => {
+  const info = STATUS_INFO[String(status || '').toLowerCase()];
+  if (!info) return null;
+  const { Icon, label, className } = info;
+  return (
+    <span className={`ml-1 inline-flex items-center cursor-help ${className}`} title={label} aria-label={label}>
+      <Icon className="h-3.5 w-3.5" strokeWidth={2.5} />
+    </span>
+  );
 };
+
+// n8n appends the failure reason to the message text after this marker.
+const FAILURE_MARKER = '\n\n⚠️ Not sent: ';
+const splitFailure = (text: string) => {
+  const at = (text || '').indexOf(FAILURE_MARKER);
+  return at === -1
+    ? { body: text, failure: '' }
+    : { body: text.slice(0, at), failure: text.slice(at + FAILURE_MARKER.length) };
+};
+
+const statusSignature = (list: MessageHistory[]) => list.map((m) => `${m.id}:${m.status}`).join('|');
 
 export default function MessageView({ contact, messages, loading, onMessageSent, onSilentRefresh, unreadCount = 0, onMessagesRead, customSettings, onContactUpdate, onBack }: MessageViewProps) {
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [markingAsRead, setMarkingAsRead] = useState(false);
   const [localUnreadCount, setLocalUnreadCount] = useState(unreadCount);
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const currentContactRef = useRef(contact);
@@ -141,6 +136,19 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
   useEffect(() => {
     currentContactRef.current = contact;
   }, [contact]);
+
+  // Re-check the 24-hour window every minute.
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // WhatsApp customer service window: free-form messages are allowed only within
+  // 24 hours of the customer's last message. Otherwise an approved template must
+  // be sent, and the window opens again when the customer replies.
+  const lastIncoming = [...messages].reverse().find((m) => m.message_type === 'Incoming');
+  const windowClosesAt = lastIncoming ? parseUtc(lastIncoming.created_date).getTime() + SERVICE_WINDOW_MS : 0;
+  const windowOpen = windowClosesAt > now;
 
   // Message direction detection using message_type field
   const getMessageDirection = (message: MessageHistory) => {
@@ -192,6 +200,15 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
         if (response.ok) {
           const newMessages = await response.json();
           
+          // Delivery receipts change only the status of existing messages.
+          const statusChanged = newMessages.length === messages.length &&
+            statusSignature(newMessages) !== statusSignature(messages);
+          if (statusChanged) {
+            if (onSilentRefresh) onSilentRefresh();
+            else if (onMessageSent) onMessageSent();
+            return;
+          }
+
           // Check if there are new messages (more robust comparison)
           const currentMessageCount = messages.length;
           if (newMessages.length > currentMessageCount && currentMessageCount > 0) {
@@ -257,9 +274,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
     };
   }, [contact?.lead_id, messages, onMessageSent, onSilentRefresh, sending, contact.name]);
 
-  const handleSendMessage = async () => {
-    if (!messageText.trim() || sending) return;
-
+  const getPhoneNumber = () => {
     // Get phone number from messages - for outgoing messages, use to_number, for incoming use from_number
     let phoneNumber = '';
     if (messages.length > 0) {
@@ -273,27 +288,48 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
         phoneNumber = outgoingMessage?.to_number || '';
       }
     }
-    
+    return phoneNumber;
+  };
+
+  const postMessage = (extra: Record<string, unknown>) => {
     // Get campaign_id from the most recent message if available
     const campaignId = messages.length > 0 ? messages[messages.length - 1].campaign_id : undefined;
+    return fetch('/api/messages/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lead_id: contact.lead_id,
+        phone_number: getPhoneNumber(),
+        name: contact.name,
+        campaign_id: campaignId,
+        ...extra,
+      }),
+    }).then((res) => res.json());
+  };
+
+  const contactPhone = contact.phone_number || getPhoneNumber();
+
+  const handleSendTemplate = async (templateName: string, values: Record<string, string>) => {
+    setSending(true);
+    try {
+      const result = await postMessage({ template: { name: templateName, values } });
+      if (!result.success) return result.error || 'Could not send the template';
+      onMessageSent?.();
+      setTimeout(scrollToBottom, 300);
+      return null;
+    } catch {
+      return 'Could not send the template. Please try again.';
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSendMessage = async () => {
+    if (!messageText.trim() || sending || !windowOpen) return;
 
     setSending(true);
     try {
-      const response = await fetch('/api/messages/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          lead_id: contact.lead_id,
-          message_content: messageText.trim(),
-          phone_number: phoneNumber,
-          name: contact.name,
-          campaign_id: campaignId,
-        }),
-      });
-
-      const result = await response.json();
+      const result = await postMessage({ message_content: messageText.trim() });
 
       if (result.success) {
         setMessageText(''); // Clear input
@@ -377,6 +413,15 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                 <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
                   {contact.name || 'Unknown Contact'}
                 </h2>
+                {contactPhone && (
+                  <a
+                    href={`tel:+${contactPhone.replace(/\D/g, '')}`}
+                    className="text-xs sm:text-sm text-gray-500 hover:text-blue-600 tabular-nums"
+                    title="Call this number"
+                  >
+                    {formatPhoneNumber(contactPhone)}
+                  </a>
+                )}
               </div>
               <div className="flex items-center gap-3 overflow-x-auto -mx-1 px-1">
                 {/* Lead Status Ribbon */}
@@ -487,6 +532,8 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                   <div className="space-y-3">
                     {group.messages.map((message) => {
                       const isOutgoing = getMessageDirection(message);
+                      const { body, failure } = splitFailure(message.message_text);
+                      const failed = isOutgoing && String(message.status).toLowerCase() === 'failed';
                       
                       return (
                         <div
@@ -498,7 +545,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                               className={`
                                 p-3 rounded-lg inline-block relative
                                 ${isOutgoing 
-                                  ? 'bg-blue-500 text-white rounded-br-sm' 
+                                  ? `${failed ? 'bg-blue-400' : 'bg-blue-500'} text-white rounded-br-sm` 
                                   : 'bg-white text-gray-900 rounded-bl-sm shadow-sm border'
                                 }
                               `}
@@ -515,21 +562,14 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                                   />
                                 </a>
                               )}
-                              <pre className={`text-sm whitespace-pre-wrap font-sans ${isOutgoing ? 'text-left' : ''}`}>{message.message_text}</pre>
+                              <pre className={`text-sm whitespace-pre-wrap font-sans ${isOutgoing ? 'text-left' : ''}`}>{body}</pre>
 
                               {/* Time and Status in message bubble */}
                               <div className={`flex items-center justify-end mt-2 text-xs ${isOutgoing ? 'text-blue-100' : 'text-gray-500'}`}>
                                 <span title={`${isOutgoing ? 'Sent' : 'Received'} at ${formatMessageTime(message.created_date)}`} className="cursor-help">
                                   {formatMessageTime(message.created_date)}
                                 </span>
-                                {isOutgoing && getStatusIcon(message.status) && (
-                                  <span 
-                                    className={`ml-1 cursor-help ${getStatusColor(message.status)}`}
-                                    title={getStatusText(message.status)}
-                                  >
-                                    {getStatusIcon(message.status)}
-                                  </span>
-                                )}
+                                {isOutgoing && <StatusTicks status={message.status} />}
                                 {/* Status tooltip for incoming messages */}
                                 {!isOutgoing && (
                                   <span 
@@ -542,6 +582,13 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                               </div>
                             </div>
                             
+                            {(failed || failure) && (
+                              <p className="mt-1 text-xs text-red-600 text-right flex items-start justify-end gap-1">
+                                <AlertCircle className="h-3.5 w-3.5 mt-px shrink-0" />
+                                <span>Not delivered{failure ? `: ${failure}` : ''}</span>
+                              </p>
+                            )}
+
                             {/* Unread indicator for incoming messages */}
                             {!message.is_read && !isOutgoing && (
                               <div className="flex justify-start mt-1">
@@ -564,7 +611,41 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
 
       {/* Message Input - Fixed at bottom */}
       <div className="flex-shrink-0 p-3 sm:p-4 border-t border-gray-200 bg-white">
+        {!windowOpen ? (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex-1 flex items-start gap-2 text-sm">
+              <Clock className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
+              <p className="text-gray-700">
+                <b>24-hour window closed.</b>{' '}
+                {lastIncoming
+                  ? `${contact.name || 'The customer'} last messaged ${formatDuration(now - parseUtc(lastIncoming.created_date).getTime())} ago.`
+                  : `${contact.name || 'The customer'} has never messaged you.`}{' '}
+                Typed messages will not be delivered — send an approved template. Chat opens again when they reply.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowTemplateDialog(true)}
+              disabled={sending}
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium shrink-0"
+            >
+              <FileText className="h-4 w-4" />
+              Send template
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={() => setShowTemplateDialog(true)}
+            disabled={sending}
+            title="Send a template"
+            aria-label="Send a template"
+            className="p-3 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-50 shrink-0"
+          >
+            <FileText className="h-5 w-5" />
+          </button>
           <input
             type="text"
             placeholder="Type a message..."
@@ -583,10 +664,24 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
             {sending ? 'Sending...' : 'Send'}
           </button>
         </div>
-        <p className="hidden sm:block text-xs text-gray-500 mt-2">
-          {sending ? 'Sending message...' : 'Press Enter to send or click Send button'}
+        <p className="text-xs text-gray-500 mt-2">
+          {sending
+            ? 'Sending message...'
+            : `Chat window open for ${formatDuration(windowClosesAt - now)} more`}
+          <span className="hidden sm:inline">{sending ? '' : ' · Press Enter to send'}</span>
         </p>
+        </>
+        )}
       </div>
+
+      {showTemplateDialog && (
+        <SendTemplateDialog
+          contactName={contact.name}
+          windowOpen={windowOpen}
+          onClose={() => setShowTemplateDialog(false)}
+          onSend={handleSendTemplate}
+        />
+      )}
     </div>
   );
 }

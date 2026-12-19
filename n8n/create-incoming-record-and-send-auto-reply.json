@@ -617,6 +617,237 @@
           "name": "WA Campaign App Secret"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// WhatsApp also posts delivery receipts (sent / delivered / read / failed)\n// to the same webhook as incoming messages. One item per status update.\nconst statuses = Array.isArray($json.statuses) ? $json.statuses : [];\nif (!statuses.length) return [];\nconst meta = $json.metadata || {};\nconst strip = (s) => String(s || '').replace(/^\\+/, '');\n\n// Turn a WhatsApp Cloud API error into a short, readable reason.\nfunction friendlyError(err) {\n  if (!err) return '';\n  const map = {\n    131047: 'More than 24 hours since the customer last replied, so only template messages can be sent.',\n    131026: 'Message undeliverable: the number may not be on WhatsApp.',\n    131049: 'WhatsApp did not deliver this marketing message (per-user marketing limit).',\n    131050: 'The customer has stopped marketing messages from this business.',\n    131056: 'Too many messages to this number in a short time.',\n    131053: 'Media (image) could not be downloaded or sent.',\n    132000: 'Template variables do not match the template.',\n    132001: 'Template not found or not approved for this number.',\n    130472: 'Not delivered: the customer is part of a WhatsApp experiment.',\n    133010: 'Sender number is not registered with WhatsApp Cloud API.'\n  };\n  const detail = err.error_data?.details || err.message || err.title || 'error';\n  return map[err.code] ? map[err.code] + ' (' + detail + ')' : detail;\n}\n\nreturn statuses\n  .filter(s => s && s.id && ['sent', 'delivered', 'read', 'failed'].includes(s.status))\n  .map(s => ({ json: {\n    wa_id: s.id,\n    status: s.status,\n    business_number: strip(meta.display_phone_number),\n    customer_number: strip(s.recipient_id),\n    error_code: s.errors?.[0]?.code ?? null,\n    error_reason: s.status === 'failed' ? friendlyError(s.errors?.[0]) : ''\n  } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1344,
+        480
+      ],
+      "id": "ccc8d6fe-56fa-4f4f-b5fd-6d5c5a0b4d98",
+      "name": "Status Events",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/user_senders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "auth_user_id"
+            },
+            {
+              "name": "sender_number",
+              "value": "=eq.{{ $json.business_number }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1120,
+        480
+      ],
+      "id": "5ee4d5bb-266d-4abf-af4c-225c7046817a",
+      "name": "Get Status Sender",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/user_schema",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "schema_name"
+            },
+            {
+              "name": "auth_user_id",
+              "value": "=eq.{{ $json.auth_user_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -896,
+        480
+      ],
+      "id": "9a63504e-1275-4df1-adf2-f989a2774e76",
+      "name": "Get Status Schema",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,status,message_text"
+            },
+            {
+              "name": "wa_id",
+              "value": "=eq.{{ $('Status Events').item.json.wa_id }}"
+            },
+            {
+              "name": "limit",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "={{ $json.schema_name }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -672,
+        480
+      ],
+      "id": "607e63e0-732f-43a3-aada-fd9ef648bd06",
+      "name": "Find Sent Message",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Move the status forward only (sent -> delivered -> read). Receipts can\n// arrive out of order, and a late \"delivered\" must not undo \"read\".\nconst ev = $('Status Events').item.json;\nconst schema = $('Get Status Schema').item.json.schema_name;\nconst row = $json;\nif (!row || !row.id || !schema) return [];\n\nconst rank = { draft: 0, pending: 0, queued: 0, sent: 1, delivered: 2, read: 3, failed: 4 };\nconst current = String(row.status || '').toLowerCase();\nconst next = ev.status;\n\nlet update = null;\nif (next === 'failed') {\n  // A message that was already delivered/read cannot fail afterwards.\n  if (!['delivered', 'read', 'failed'].includes(current)) {\n    const marker = '\\n\\n⚠️ Not sent: ';\n    const base = String(row.message_text || '').split(marker)[0];\n    update = { status: 'failed', message_text: base + marker + (ev.error_reason || 'WhatsApp could not deliver this message.') };\n  }\n} else if ((rank[next] ?? 0) > (rank[current] ?? 0) && current !== 'failed') {\n  update = { status: next };\n}\nif (!update) return [];\n\nreturn { json: { id: row.id, schema_name: schema, update: { ...update, updated_date: new Date().toISOString() } } };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        480
+      ],
+      "id": "ab3856f9-d7d9-4861-8cee-50131b22b6d8",
+      "name": "Decide Status Update",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://hknlowucgpdbvenysyzu.supabase.co/rest/v1/wa_message_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $json.id }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            },
+            {
+              "name": "Content-Profile",
+              "value": "={{ $json.schema_name }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.update) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -224,
+        480
+      ],
+      "id": "a3fea3d1-6294-4d4a-82e9-1ea1d813af0e",
+      "name": "Update Message Status",
+      "credentials": {
+        "supabaseApi": {
+          "id": "YUoz8mveUvEOAIim",
+          "name": "Supabase Vcard Account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -626,6 +857,11 @@
         [
           {
             "node": "Normalize Message",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Status Events",
             "type": "main",
             "index": 0
           }
@@ -780,6 +1016,61 @@
         [
           {
             "node": "Send AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status Events": {
+      "main": [
+        [
+          {
+            "node": "Get Status Sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Status Sender": {
+      "main": [
+        [
+          {
+            "node": "Get Status Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Status Schema": {
+      "main": [
+        [
+          {
+            "node": "Find Sent Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Sent Message": {
+      "main": [
+        [
+          {
+            "node": "Decide Status Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Status Update": {
+      "main": [
+        [
+          {
+            "node": "Update Message Status",
             "type": "main",
             "index": 0
           }

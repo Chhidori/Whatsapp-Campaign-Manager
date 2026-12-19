@@ -10,6 +10,15 @@ export interface Campaign {
   auto_reply?: boolean;
   created_date: string;
   updated_date: string;
+  /** Delivery results, added by /api/campaigns/list */
+  stats?: {
+    total: number;
+    accepted: number;
+    delivered: number;
+    read: number;
+    failed: number;
+    replied: number;
+  } | null;
 }
 
 export interface Contact {
@@ -26,6 +35,8 @@ export interface WAContact {
   name: string;
   lead_id: string;
   lead_status?: string;
+  /** Customer's WhatsApp number from wa_contacts, e.g. 918838143392 */
+  phone_number?: string;
 }
 
 // Message History from wa_message_history table

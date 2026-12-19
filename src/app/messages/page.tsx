@@ -160,6 +160,27 @@ export default function MessagesPage() {
     return () => clearInterval(pollInterval);
   }, [currentPage, fetchContactsSilent]);
 
+  // /messages?lead=<lead_id>&name=<name> (from Campaign history) opens that chat directly.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const leadId = params.get('lead');
+    if (!leadId) return;
+    setSelectedContact({ lead_id: leadId, name: params.get('name') || '' });
+    setMessages([]);
+    fetchMessages(leadId);
+    window.history.replaceState(null, '', '/messages');
+  }, []);
+
+  // A chat opened from a link starts with only lead_id + name; fill in the
+  // lead status and number once the contact list has loaded.
+  useEffect(() => {
+    setSelectedContact((prev) => {
+      if (!prev || prev.lead_status !== undefined) return prev;
+      const full = contacts.find((c) => c.lead_id === prev.lead_id);
+      return full ? { ...full, name: prev.name || full.name } : prev;
+    });
+  }, [contacts]);
+
   const handleContactSelect = (contact: ContactWithHistory) => {
     // Don't reload messages if selecting the same contact
     if (selectedContact?.lead_id === contact.lead_id) {

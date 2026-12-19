@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { CampaignService } from '@/lib/campaign-service';
 import { createSupabaseForApiRoute } from '@/lib/supabase';
+import { HistoryRow, buildRecipients, summarize } from '@/lib/campaign-history';
 
 export async function GET(request: Request) {
   try {
@@ -23,8 +24,32 @@ export async function GET(request: Request) {
       }, { status: 500 });
     }
     
-    return NextResponse.json({ 
-      data,
+    // Sent / delivered / read / failed / replied counts for the campaigns on this page.
+    const ids = (data || []).map((c: { id: string | number }) => Number(c.id));
+    const statsById: Record<string, ReturnType<typeof summarize>> = {};
+    if (ids.length) {
+      const rows: HistoryRow[] = [];
+      for (let from = 0; from < 50000; from += 1000) {
+        const { data: chunk, error: rowsError } = await supabase
+          .from('wa_message_history')
+          .select('campaign_id, lead_id, message_type, status, created_date')
+          .in('campaign_id', ids)
+          .order('created_date', { ascending: true })
+          .range(from, from + 999);
+        if (rowsError) {
+          console.error('Error loading campaign stats:', rowsError);
+          break;
+        }
+        rows.push(...((chunk || []) as HistoryRow[]));
+        if (!chunk || chunk.length < 1000) break;
+      }
+      for (const id of ids) {
+        statsById[id] = summarize(buildRecipients(rows.filter((r) => Number(r.campaign_id) === id)));
+      }
+    }
+
+    return NextResponse.json({
+      data: (data || []).map((c: { id: string | number }) => ({ ...c, stats: statsById[Number(c.id)] ?? null })),
       total,
       page,
       limit,

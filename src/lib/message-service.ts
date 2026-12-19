@@ -44,18 +44,20 @@ export class MessageService {
         throw queryError;
       }
 
-      // Get lead_status for all contacts in one query
+      // Get lead_status and phone number for all contacts in one query
       const leadIds = (contactSummaries || []).map((contact: { lead_id: string }) => contact.lead_id);
       let leadStatusMap: Record<string, string> = {};
+      const phoneMap: Record<string, string> = {};
       
       if (leadIds.length > 0) {
         const { data: contactsWithStatus, error: statusError } = await supabase
           .from('wa_contacts')
-          .select('lead_id, lead_status')
+          .select('lead_id, lead_status, phone_number')
           .in('lead_id', leadIds);
 
         if (!statusError && contactsWithStatus) {
-          leadStatusMap = contactsWithStatus.reduce((acc: Record<string, string>, contact: { lead_id: string; lead_status?: string }) => {
+          leadStatusMap = contactsWithStatus.reduce((acc: Record<string, string>, contact: { lead_id: string; lead_status?: string; phone_number?: string }) => {
+            if (contact.phone_number) phoneMap[contact.lead_id] = contact.phone_number;
             if (contact.lead_status) {
               acc[contact.lead_id] = contact.lead_status;
             }
@@ -75,6 +77,7 @@ export class MessageService {
         name: contact.owner_name,
         lead_id: contact.lead_id,
         lead_status: leadStatusMap[contact.lead_id],
+        phone_number: phoneMap[contact.lead_id],
         last_message: contact.recent_timestamp ? {
           id: `summary_${contact.lead_id}`,
           message_id: '',

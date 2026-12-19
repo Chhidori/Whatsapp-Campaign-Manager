@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Read and check the request from the app (or the auto-reply workflow).\nconst b = $json.body || {};\nconst phone = String(b.Phone || b.phone_number || '').replace(/[^\\d]/g, '');\nconst cid = b.campaign_id === '' || b.campaign_id == null ? null : Number(b.campaign_id);\nconst missing = [];\nif (!phone) missing.push('Phone');\nif (!String(b.message_content || '').trim()) missing.push('message_content');\nif (!b.auth_user_id) missing.push('auth_user_id');\nif (!b.schema_name) missing.push('schema_name');\nreturn [{ json: {\n  valid: missing.length === 0,\n  error: missing.length ? 'Missing required fields: ' + missing.join(', ') : '',\n  phone,\n  message_content: String(b.message_content || ''),\n  lead_id: b.lead_id || null,\n  campaign_id: Number.isFinite(cid) ? cid : null,\n  schema_name: String(b.schema_name || ''),\n  auth_user_id: String(b.auth_user_id || '')\n} }];"
+        "jsCode": "// Read and check the request from the app (or the auto-reply workflow).\nconst b = $json.body || {};\nconst phone = String(b.Phone || b.phone_number || '').replace(/[^\\d]/g, '');\nconst cid = b.campaign_id === '' || b.campaign_id == null ? null : Number(b.campaign_id);\n// Template sends come with a ready-made WhatsApp message from the app;\n// otherwise message_content is sent as plain text.\nconst wa = b.wa_message && typeof b.wa_message === 'object' ? b.wa_message : null;\nconst missing = [];\nif (wa && (wa.type !== 'template' || !wa.template?.name)) missing.push('wa_message.template');\nif (!phone) missing.push('Phone');\nif (!String(b.message_content || '').trim()) missing.push('message_content');\nif (!b.auth_user_id) missing.push('auth_user_id');\nif (!b.schema_name) missing.push('schema_name');\nreturn [{ json: {\n  valid: missing.length === 0,\n  error: missing.length ? 'Missing required fields: ' + missing.join(', ') : '',\n  phone,\n  message_content: String(b.message_content || ''),\n  lead_id: b.lead_id || null,\n  campaign_id: Number.isFinite(cid) ? cid : null,\n  schema_name: String(b.schema_name || ''),\n  auth_user_id: String(b.auth_user_id || ''),\n  wa_message: wa || { type: 'text', text: { body: String(b.message_content || '') } }\n} }];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -194,7 +194,7 @@
         "nodeCredentialType": "whatsAppApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Read Request').first().json.phone, type: 'text', text: { body: $('Read Request').first().json.message_content } }) }}",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ messaging_product: 'whatsapp', to: $('Read Request').first().json.phone }, $('Read Request').first().json.wa_message)) }}",
         "options": {
           "response": {
             "response": {
