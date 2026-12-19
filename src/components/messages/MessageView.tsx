@@ -6,6 +6,7 @@ import { SquareCheckBig, Loader2, ArrowLeft, FileText, Clock, Check, CheckCheck,
 import LeadStatusRibbon from './LeadStatusRibbon';
 import SendTemplateDialog from './SendTemplateDialog';
 import { SERVICE_WINDOW_MS } from '@/lib/template-message';
+import { formatPhoneNumber } from '@/lib/phone-format';
 
 interface MessageViewProps {
   contact: ContactWithHistory;
@@ -79,6 +80,7 @@ const parseUtc = (date: string) => new Date(date + (date.includes('Z') ? '' : 'Z
 
 const formatDuration = (ms: number) => {
   const minutes = Math.max(1, Math.floor(ms / 60000));
+  if (minutes >= 48 * 60) return `${Math.floor(minutes / 1440)} days`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
@@ -92,7 +94,8 @@ const STATUS_INFO: Record<string, { label: string; className: string; Icon: type
   read: { label: 'Read', className: 'text-cyan-300', Icon: CheckCheck },
   pending: { label: 'Sending…', className: 'text-blue-100/80', Icon: Clock },
   queued: { label: 'Queued', className: 'text-blue-100/80', Icon: Clock },
-  draft: { label: 'Sending…', className: 'text-blue-100/80', Icon: Clock },
+  // Older campaign rows were saved as 'Draft' after WhatsApp accepted them.
+  draft: { label: 'Sent', className: 'text-blue-100/80', Icon: Check },
   failed: { label: 'Not delivered', className: 'text-red-200', Icon: AlertCircle },
 };
 
@@ -146,10 +149,6 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
   const lastIncoming = [...messages].reverse().find((m) => m.message_type === 'Incoming');
   const windowClosesAt = lastIncoming ? parseUtc(lastIncoming.created_date).getTime() + SERVICE_WINDOW_MS : 0;
   const windowOpen = windowClosesAt > now;
-  const lastMessage = messages[messages.length - 1];
-  const awaitingReply = !windowOpen && lastMessage?.message_type === 'Outgoing' && lastMessage.status !== 'failed' &&
-    (!lastIncoming || parseUtc(lastMessage.created_date) > parseUtc(lastIncoming.created_date)) &&
-    now - parseUtc(lastMessage.created_date).getTime() < SERVICE_WINDOW_MS;
 
   // Message direction detection using message_type field
   const getMessageDirection = (message: MessageHistory) => {
@@ -308,6 +307,8 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
     }).then((res) => res.json());
   };
 
+  const contactPhone = contact.phone_number || getPhoneNumber();
+
   const handleSendTemplate = async (templateName: string, values: Record<string, string>) => {
     setSending(true);
     try {
@@ -412,6 +413,15 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                 <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
                   {contact.name || 'Unknown Contact'}
                 </h2>
+                {contactPhone && (
+                  <a
+                    href={`tel:+${contactPhone.replace(/\D/g, '')}`}
+                    className="text-xs sm:text-sm text-gray-500 hover:text-blue-600 tabular-nums"
+                    title="Call this number"
+                  >
+                    {formatPhoneNumber(contactPhone)}
+                  </a>
+                )}
               </div>
               <div className="flex items-center gap-3 overflow-x-auto -mx-1 px-1">
                 {/* Lead Status Ribbon */}
@@ -606,14 +616,11 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
             <div className="flex-1 flex items-start gap-2 text-sm">
               <Clock className="h-4 w-4 mt-0.5 shrink-0 text-amber-600" />
               <p className="text-gray-700">
-                {awaitingReply ? (
-                  <>Template sent. <b>Waiting for {contact.name || 'the customer'} to reply</b> — chat opens once they reply.</>
-                ) : (
-                  <>
-                    <b>24-hour window closed.</b> WhatsApp allows only an approved template until{' '}
-                    {contact.name || 'the customer'} replies.
-                  </>
-                )}
+                <b>24-hour window closed.</b>{' '}
+                {lastIncoming
+                  ? `${contact.name || 'The customer'} last messaged ${formatDuration(now - parseUtc(lastIncoming.created_date).getTime())} ago.`
+                  : `${contact.name || 'The customer'} has never messaged you.`}{' '}
+                Typed messages will not be delivered — send an approved template. Chat opens again when they reply.
               </p>
             </div>
             <button
@@ -623,7 +630,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
               className="inline-flex items-center justify-center gap-2 px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 font-medium shrink-0"
             >
               <FileText className="h-4 w-4" />
-              {awaitingReply ? 'Send another template' : 'Send template'}
+              Send template
             </button>
           </div>
         ) : (

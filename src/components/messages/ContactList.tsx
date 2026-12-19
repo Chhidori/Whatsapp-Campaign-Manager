@@ -1,6 +1,7 @@
 'use client';
 
 import { ContactWithHistory } from '@/types/campaign';
+import { formatPhoneNumber } from '@/lib/phone-format';
 
 const formatTimeAgo = (date: string) => {
   const now = new Date();
@@ -104,12 +105,15 @@ export default function ContactList({
                 {contact.name || 'Unknown Contact'}
               </h3>
               {contact.last_message && (
-                <span className="text-xs text-gray-500">
+                <span className="text-xs text-gray-500 shrink-0 ml-2">
                   {formatTimeAgo(contact.last_message.created_date)}
                 </span>
               )}
             </div>
-            
+            {contact.phone_number && (
+              <p className="text-xs text-gray-500 tabular-nums">{formatPhoneNumber(contact.phone_number)}</p>
+            )}
+
             <div className="flex items-center justify-between mt-1">
               <p className="text-sm text-gray-500 truncate">
                 {contact.last_message?.message_text || 'No messages yet'}

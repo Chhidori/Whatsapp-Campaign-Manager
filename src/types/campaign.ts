@@ -26,6 +26,8 @@ export interface WAContact {
   name: string;
   lead_id: string;
   lead_status?: string;
+  /** Customer's WhatsApp number from wa_contacts, e.g. 918838143392 */
+  phone_number?: string;
 }
 
 // Message History from wa_message_history table
