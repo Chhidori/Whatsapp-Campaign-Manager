@@ -10,6 +10,15 @@ export interface Campaign {
   auto_reply?: boolean;
   created_date: string;
   updated_date: string;
+  /** Delivery results, added by /api/campaigns/list */
+  stats?: {
+    total: number;
+    accepted: number;
+    delivered: number;
+    read: number;
+    failed: number;
+    replied: number;
+  } | null;
 }
 
 export interface Contact {

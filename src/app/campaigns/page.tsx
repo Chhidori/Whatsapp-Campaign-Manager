@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Send, Plus, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Send, Plus, Calendar, ChevronLeft, ChevronRight, BarChart3 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Campaign } from '@/types/campaign';
 import CustomToggle from '@/components/ui/custom-toggle';
@@ -143,9 +144,11 @@ export default function CampaignsPage() {
               <TableRow>
                 <TableHead>Campaign Name</TableHead>
                 <TableHead>Template</TableHead>
+                <TableHead>Results</TableHead>
                 <TableHead>Auto Reply</TableHead>
                 <TableHead>Scheduled</TableHead>
                 <TableHead>Created</TableHead>
+                <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -153,7 +156,9 @@ export default function CampaignsPage() {
                 <TableRow key={campaign.id}>
                   <TableCell className="font-medium">
                     <div>
-                      <p>{campaign.name}</p>
+                      <Link href={`/campaigns/${campaign.id}`} className="hover:underline text-blue-700">
+                        {campaign.name}
+                      </Link>
                       {campaign.description && (
                         <p className="text-sm text-muted-foreground">{campaign.description}</p>
                       )}
@@ -161,6 +166,22 @@ export default function CampaignsPage() {
                   </TableCell>
                   <TableCell>
                     <span className="font-medium">{campaign.template_name}</span>
+                  </TableCell>
+                  <TableCell>
+                    {campaign.stats && campaign.stats.total > 0 ? (
+                      <Link href={`/campaigns/${campaign.id}`} className="block text-xs leading-5 whitespace-nowrap tabular-nums">
+                        <span className="font-medium text-sm">{campaign.stats.total} {campaign.stats.total === 1 ? 'contact' : 'contacts'}</span>
+                        <br />
+                        <span className="text-gray-700">Sent {campaign.stats.accepted}</span>
+                        {' · '}<span className="text-blue-700">Delivered {campaign.stats.delivered}</span>
+                        <br />
+                        <span className="text-green-700">Read {campaign.stats.read}</span>
+                        {' · '}<span className={campaign.stats.failed ? 'text-red-600 font-medium' : 'text-gray-500'}>Failed {campaign.stats.failed}</span>
+                        {' · '}<span className="text-gray-700">Replied {campaign.stats.replied}</span>
+                      </Link>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">No messages yet</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center">
@@ -184,6 +205,11 @@ export default function CampaignsPage() {
                   </TableCell>
                   <TableCell>
                     <span className="text-sm">{formatDate(campaign.created_date)}</span>
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => router.push(`/campaigns/${campaign.id}`)}>
+                      <BarChart3 className="h-4 w-4" /> History
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
