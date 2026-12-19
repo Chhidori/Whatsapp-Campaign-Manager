@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { ContactWithHistory, MessageHistory, CustomSettings } from '@/types/campaign';
-import { SquareCheckBig, Loader2, ArrowLeft, FileText, Clock } from 'lucide-react';
+import { SquareCheckBig, Loader2, ArrowLeft, FileText, Clock, Check, CheckCheck, AlertCircle } from 'lucide-react';
 import LeadStatusRibbon from './LeadStatusRibbon';
 import SendTemplateDialog from './SendTemplateDialog';
 import { SERVICE_WINDOW_MS } from '@/lib/template-message';
@@ -84,60 +84,39 @@ const formatDuration = (ms: number) => {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 };
 
-const getStatusIcon = (status: string) => {
-  switch (status.toLowerCase()) {
-    case 'sent':
-      return '✓';
-    case 'delivered':
-      return '✓✓';
-    case 'read':
-      return '✓✓';
-    case 'pending':
-    case 'queued':
-      return '🕐';
-    case 'failed':
-      return '❌';
-    default:
-      return '';
-  }
+// WhatsApp delivery receipts (n8n updates wa_message_history.status):
+// sent = one tick, delivered = two ticks, read = two blue ticks.
+const STATUS_INFO: Record<string, { label: string; className: string; Icon: typeof Check }> = {
+  sent: { label: 'Sent', className: 'text-blue-100/80', Icon: Check },
+  delivered: { label: 'Delivered', className: 'text-blue-100/80', Icon: CheckCheck },
+  read: { label: 'Read', className: 'text-cyan-300', Icon: CheckCheck },
+  pending: { label: 'Sending…', className: 'text-blue-100/80', Icon: Clock },
+  queued: { label: 'Queued', className: 'text-blue-100/80', Icon: Clock },
+  draft: { label: 'Sending…', className: 'text-blue-100/80', Icon: Clock },
+  failed: { label: 'Not delivered', className: 'text-red-200', Icon: AlertCircle },
 };
 
-const getStatusColor = (status: string) => {
-  switch (status.toLowerCase()) {
-    case 'sent':
-      return 'text-gray-400'; // Single gray check
-    case 'delivered':
-      return 'text-gray-400'; // Double gray checks
-    case 'read':
-      return 'text-white'; // Double white checks
-    case 'pending':
-    case 'queued':
-      return 'text-gray-400'; // Gray clock
-    case 'failed':
-      return 'text-red-500'; // Red X
-    default:
-      return 'text-gray-300';
-  }
+const StatusTicks = ({ status }: { status: string }) => {
+  const info = STATUS_INFO[String(status || '').toLowerCase()];
+  if (!info) return null;
+  const { Icon, label, className } = info;
+  return (
+    <span className={`ml-1 inline-flex items-center cursor-help ${className}`} title={label} aria-label={label}>
+      <Icon className="h-3.5 w-3.5" strokeWidth={2.5} />
+    </span>
+  );
 };
 
-const getStatusText = (status: string) => {
-  switch (status.toLowerCase()) {
-    case 'sent':
-      return 'Sent';
-    case 'delivered':
-      return 'Delivered';
-    case 'read':
-      return 'Read';
-    case 'pending':
-      return 'Pending';
-    case 'queued':
-      return 'Queued';
-    case 'failed':
-      return 'Failed to send';
-    default:
-      return status;
-  }
+// n8n appends the failure reason to the message text after this marker.
+const FAILURE_MARKER = '\n\n⚠️ Not sent: ';
+const splitFailure = (text: string) => {
+  const at = (text || '').indexOf(FAILURE_MARKER);
+  return at === -1
+    ? { body: text, failure: '' }
+    : { body: text.slice(0, at), failure: text.slice(at + FAILURE_MARKER.length) };
 };
+
+const statusSignature = (list: MessageHistory[]) => list.map((m) => `${m.id}:${m.status}`).join('|');
 
 export default function MessageView({ contact, messages, loading, onMessageSent, onSilentRefresh, unreadCount = 0, onMessagesRead, customSettings, onContactUpdate, onBack }: MessageViewProps) {
   const [messageText, setMessageText] = useState('');
@@ -222,6 +201,15 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
         if (response.ok) {
           const newMessages = await response.json();
           
+          // Delivery receipts change only the status of existing messages.
+          const statusChanged = newMessages.length === messages.length &&
+            statusSignature(newMessages) !== statusSignature(messages);
+          if (statusChanged) {
+            if (onSilentRefresh) onSilentRefresh();
+            else if (onMessageSent) onMessageSent();
+            return;
+          }
+
           // Check if there are new messages (more robust comparison)
           const currentMessageCount = messages.length;
           if (newMessages.length > currentMessageCount && currentMessageCount > 0) {
@@ -534,6 +522,8 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                   <div className="space-y-3">
                     {group.messages.map((message) => {
                       const isOutgoing = getMessageDirection(message);
+                      const { body, failure } = splitFailure(message.message_text);
+                      const failed = isOutgoing && String(message.status).toLowerCase() === 'failed';
                       
                       return (
                         <div
@@ -545,7 +535,7 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                               className={`
                                 p-3 rounded-lg inline-block relative
                                 ${isOutgoing 
-                                  ? 'bg-blue-500 text-white rounded-br-sm' 
+                                  ? `${failed ? 'bg-blue-400' : 'bg-blue-500'} text-white rounded-br-sm` 
                                   : 'bg-white text-gray-900 rounded-bl-sm shadow-sm border'
                                 }
                               `}
@@ -562,21 +552,14 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                                   />
                                 </a>
                               )}
-                              <pre className={`text-sm whitespace-pre-wrap font-sans ${isOutgoing ? 'text-left' : ''}`}>{message.message_text}</pre>
+                              <pre className={`text-sm whitespace-pre-wrap font-sans ${isOutgoing ? 'text-left' : ''}`}>{body}</pre>
 
                               {/* Time and Status in message bubble */}
                               <div className={`flex items-center justify-end mt-2 text-xs ${isOutgoing ? 'text-blue-100' : 'text-gray-500'}`}>
                                 <span title={`${isOutgoing ? 'Sent' : 'Received'} at ${formatMessageTime(message.created_date)}`} className="cursor-help">
                                   {formatMessageTime(message.created_date)}
                                 </span>
-                                {isOutgoing && getStatusIcon(message.status) && (
-                                  <span 
-                                    className={`ml-1 cursor-help ${getStatusColor(message.status)}`}
-                                    title={getStatusText(message.status)}
-                                  >
-                                    {getStatusIcon(message.status)}
-                                  </span>
-                                )}
+                                {isOutgoing && <StatusTicks status={message.status} />}
                                 {/* Status tooltip for incoming messages */}
                                 {!isOutgoing && (
                                   <span 
@@ -589,6 +572,13 @@ export default function MessageView({ contact, messages, loading, onMessageSent,
                               </div>
                             </div>
                             
+                            {(failed || failure) && (
+                              <p className="mt-1 text-xs text-red-600 text-right flex items-start justify-end gap-1">
+                                <AlertCircle className="h-3.5 w-3.5 mt-px shrink-0" />
+                                <span>Not delivered{failure ? `: ${failure}` : ''}</span>
+                              </p>
+                            )}
+
                             {/* Unread indicator for incoming messages */}
                             {!message.is_read && !isOutgoing && (
                               <div className="flex justify-start mt-1">
