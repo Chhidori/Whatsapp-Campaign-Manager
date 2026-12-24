@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
     const seenPhones = new Set<string>();
     const uniqueContacts = (Array.isArray(contacts) ? contacts : []).filter(
       (c: { phone_number?: string; phone?: string; Phone?: string }) => {
-        const phone = String(c?.phone_number || c?.phone || c?.Phone || '').replace(/[^\d+]/g, '');
+        const phone = String(c?.phone_number || c?.phone || c?.Phone || '').replace(/\D/g, '');
         if (!phone || seenPhones.has(phone)) return false;
         seenPhones.add(phone);
         return true;
@@ -206,13 +206,15 @@ export async function POST(request: NextRequest) {
       lead_id?: string;
       custom_fields?: Record<string, string>;
     }) => {
-      // Auto-generate lead_id if not provided
-      const leadId = contact.lead_id || `LEAD_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const phoneNumber = contact.phone_number || contact.phone || contact.Phone || '';
+      // The mobile number is unique per contact, so it makes a unique lead_id.
+      // Contacts already in the database keep the lead_id they have.
+      const leadId = `LEAD_${phoneNumber.replace(/\D/g, '')}`;
       
       return {
         name: contact.name || '',
         lead_id: leadId,
-        phone_number: contact.phone_number || contact.phone || contact.Phone || '',
+        phone_number: phoneNumber,
         custom_fields: contact.custom_fields || {},
         lead_status: 'new'
       };
